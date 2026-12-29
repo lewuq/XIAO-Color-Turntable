@@ -9,7 +9,7 @@
 void setup(){
  Serial.begin(115200);
  guard=xSemaphoreCreateMutex();queueCmd=xQueueCreate(12,sizeof(Request));
- event(IS_AUDIO?"Ringwood-A 1.0":"Ringwood-S 1.0");
+ event(IS_AUDIO?"Ringwood-A 1.2":"Ringwood-S 1.2");
  hwInit();
  WiFi.persistent(false);WiFi.mode(IS_AUDIO?WIFI_AP:WIFI_AP_STA);WiFi.setSleep(false);
  IPAddress ip(192,168,IS_AUDIO?41:42,1);

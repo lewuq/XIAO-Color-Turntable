@@ -12,12 +12,22 @@
 
 **Draw a melody on paper.** A sensor on the arm reads each color as it passes. Hue picks the note, saturation shapes the volume, and the width of the stripe sets how long the color stays under the sensor. At the default 8 RPM, one revolution takes 7.5 seconds.
 
-Try changing one red sector to blue. On the next pass, C becomes A. Draw a white gap and the turntable will stop there in Auto mode. Use Manual mode to play through gaps as rests.
+With the default **Air** preset, painting a red flower blue moves its pitch from 293.66 to 587.33 Hz. Leave a white gap to draw a rest.
 
 <p align="center">
   <img src="docs/turntable.png" width="49%" alt="Assembled tree-stump turntable render">
   <img src="docs/assembly.png" width="49%" alt="Exploded view of the platter, hub, motor plate and reading arm">
 </p>
+
+## 💿 Fifteen illustrated records
+
+**[Print the complete A4 set](discs/Color-Records-A4.pdf)**　·　[Individual SVGs](discs/svg)　·　[See the track list](discs/README.md)
+
+Start with **01 Tidal Moon** and the **Air** preset at 8 RPM. Set the sensor about 42 mm from the center. Move it inward to follow a different path through the same artwork. Try 5–6 RPM for the thin petals on **13 Rose Window**.
+
+The PDF has 8 sheets. Print in color on matte white stock at **100% / Actual size**. Check the 50 mm ruler. Cut the Ø120 mm outline and Ø7.2 mm hole. The last sheet includes a white reference and seven test swatches.
+
+[![15 illustrated paper records](discs/gallery.png)](discs/Color-Records-A4.pdf)
 
 ### 🎚 Two boards, one instrument
 
@@ -27,7 +37,7 @@ Try changing one red sector to blue. On the next pass, C becomes A. Draw a white
 | [STEP](STEP) · XIAO ESP32S3 Plus | Drives the motor, reports speed and checks AS5600 feedback when a valid magnet is present. Falls back to commanded step rate without feedback. |
 | [Shared firmware](shared) | Links the boards over 2.4 GHz Wi-Fi, serves the web console and handles authenticated OTA updates. Both builds need this directory. |
 
-The audio board requests motion after two matching color samples and waits for a running report before sounding a note. Three neutral samples stop automatic playback. The two boards exchange authenticated UDP packets on port 34725 about every 50 ms. A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
+The audio board requests motion after two matching color samples and waits for a running report before sounding a note. Three neutral samples silence the note. Once the disc is moving, Auto crosses blank paper for up to one more turn. The two boards exchange authenticated UDP packets on port 34725 about every 50 ms. A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
 
 ## First spin
 
@@ -65,27 +75,47 @@ Connect to either hotspot, stay connected without internet and open its local ad
 Both consoles control Auto, Manual, Stop, speed (1–33 RPM), master volume, lamp intensity and polarity, white balance, thresholds and note assignment. Logs and updates belong to the board you opened. Download logs before restarting. Keep HTTP Basic access on a trusted local network.
 
 <details>
-<summary>🎛 Preview the console without hardware</summary>
+<summary>🎛 Preview the console without hardware (earlier screenshot)</summary>
 
 ![Offline console preview](控制台演示.png)
 
-Open [控制台演示.html](控制台演示.html) locally after cloning. It uses simulated readings and sends no motor commands.
+Open [控制台演示.html](控制台演示.html) locally after cloning. The demo supports preset changes and frequency edits. It is silent and sends no motor commands.
 
 </details>
 
+## 🎹 One-tap presets and tuning
+
+Both consoles have the same **声音预设** panel. Air is the default. Each button changes the seven base frequencies, harmonics, attack, sustain and delay. These are original instrument settings. The pattern on paper supplies the rhythm and order of notes.
+
+**To audition a pitch**, stop the motor and tap ▶ beside a note. Each preview lasts 0.85 seconds at up to 30% volume. Type 65.00–2000.00 Hz in 0.01 Hz increments, or use ±1 Hz. The octave switch doubles all seven pitches. The readout shows the actual fundamental. Changing a preset replaces edits and resets the octave, preserving the color mapping. After a pause of about 1.8 seconds the audio board saves the active settings.
+
+| Preset (Hz) | Do | Re | Mi | Fa | Sol | La | Si |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Air** | 293.66 | 329.63 | 369.99 | 440.00 | 493.88 | 587.33 | 659.25 |
+| Pop | 196.00 | 220.00 | 246.94 | 293.66 | 329.63 | 392.00 | 440.00 |
+| Classical | 261.63 | 293.66 | 329.63 | 349.23 | 392.00 | 440.00 | 493.88 |
+| Hip-hop | 220.00 | 261.63 | 293.66 | 311.13 | 329.63 | 392.00 | 440.00 |
+| Western | 329.63 | 369.99 | 415.30 | 440.00 | 493.88 | 554.37 | 587.33 |
+| R&B | 174.61 | 207.65 | 261.63 | 311.13 | 349.23 | 392.00 | 466.16 |
+| Music Box | 523.25 | 587.33 | 659.25 | 783.99 | 880.00 | 1046.50 | 1174.66 |
+
+A separate sensor task on core 0 sends the latest reading to the control loop. The 44.1 kHz synthesizer on core 1 fades out before each pitch change. A soft limiter keeps the output below full scale. The fill-light PWM runs at 25 kHz. The [automatic rest](STEP/src/rest.h) counts commanded steps, so its one-turn limit follows speed changes. Blank paper cannot start a stopped deck. A link failure, sensor loss, Stop or OTA cancels the remaining travel.
+
+**Upgrade tip** · Update both boards. An older 24% cutoff migrates to 12%. Existing white balance and volume are preserved. Check volume before selecting Auto on the first start. Start low when comparing sounds.
+
 ## 🎼 The seven notes
 
-| Ink | Hue in degrees, upper bound excluded | Default | Hz |
+| Ink | Hue in degrees, upper bound excluded | Slot | Classical Hz |
 | --- | --- | --- | ---: |
-| 🔴 Red | 335–360 or 0–16 | C4 · Do | 261.63 |
-| 🟠 Orange | 16–43 | D4 · Re | 293.66 |
-| 🟡 Yellow | 43–75 | E4 · Mi | 329.63 |
-| 🟢 Green | 75–165 | F4 · Fa | 349.23 |
-| 🩵 Cyan | 165–205 | G4 · Sol | 392.00 |
-| 🔵 Blue | 205–260 | A4 · La | 440.00 |
-| 🟣 Violet | 260–335 | B4 · Si | 493.88 |
+| 🔴 Red | 335–360 or 0–16 | Do | 261.63 |
+| 🟠 Orange | 16–43 | Re | 293.66 |
+| 🟡 Yellow | 43–75 | Mi | 329.63 |
+| 🟢 Green | 75–165 | Fa | 349.23 |
+| 🩵 Cyan | 165–205 | Sol | 392.00 |
+| 🔵 Blue | 205–260 | La | 440.00 |
+| 🟣 Violet | 260–335 | Si | 493.88 |
 
-[Color classification](shared/model.h) white-balances raw RGBC readings and normalizes RGB to 0–255. The default saturation cutoff is 24%. Above it, the gain is `master × (0.2 + 0.8 × saturation)` with saturation expressed from 0 to 1. [The synth](audio/src/sound.h) blends slightly detuned sine waves, an octave overtone and two delays. A sustained color retriggers about every two seconds. No SD card or recorded track is required.
+[Color classification](shared/model.h) normalizes white-balanced RGB to 0–255. The default start threshold is 12% saturation, dropping to 9% during playback to avoid chatter. The clear channel must be at least the configured floor and below 20300. Rejected samples still show their measured saturation. More saturated colors play louder.
 
 ## Assembly
 
@@ -111,7 +141,7 @@ For the stump on a Bambu P2S, start with PLA, a 0.4 mm nozzle, 0.20 mm layers, t
 | INT | D16 GPIO10 | TP17 |
 | LED control | D17 GPIO13 | TP14 |
 
-The sensor (0x29) shares I²C with the ES8388 (0x10). It uses an active-low interrupt with polling fallback. Verify separate INT and LED control inputs before connecting the 2 kHz PWM signal. Do not tie the GPIO outputs together. The audio board uses D15 for amplifier enable, D1/D2/D3 for I²S clocks and D6 for data.
+The sensor (0x29) shares I²C with the ES8388 (0x10). It uses an active-low interrupt with polling fallback. Verify separate INT and LED control inputs before connecting the 25 kHz PWM signal. Do not tie the GPIO outputs together. The audio board uses D15 for amplifier enable, D1/D2/D3 for I²S clocks and D6 for data.
 
 On STEP, D2 is STEP, D3 DIR, D11 EN and D1/D0 UART. Check the 284 mA RMS setting and 3200 steps/revolution against your hardware. Stop requests can also come from D15 or D19 on this board.
 
@@ -121,6 +151,6 @@ At 115200 baud, send `STATUS` plus a newline to audio for a short sensor trace. 
 
 ### 📡 Updating a pair
 
-Stop playback and use each board's own OTA page. Update STEP first, wait for reconnection, then update audio and reselect Auto. Use only the matching `.ota` with the original keys. Normal OTA keeps the audio board's NVS settings, including note mapping, volume and calibration. Preserve the partition layout and avoid a full erase. USB recovery is required if the new image cannot boot.
+Stop playback and use each board's own OTA page. Update STEP first, wait for reconnection, then update audio and reselect Auto. Use only the matching `.ota` with the original keys. Normal OTA keeps the audio board's NVS settings, including preset, custom frequencies, octave, note mapping, volume and calibration. Preserve the partition layout and avoid a full erase. USB recovery is required if the new image cannot boot.
 
 The renders illustrate the intended assembly. Verify clearances, optical distance, actual motor speed, audio output and update recovery on your hardware.

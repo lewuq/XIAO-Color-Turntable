@@ -1,19 +1,74 @@
 #pragma once
 #include <stdint.h>
 #include <math.h>
+// Store pitches as hundredths of a Hz. Indices follow Do..Si, not RGB bands.
+// Air, Pop, Classical, Hip-hop, Western, R&B and Music box.
+constexpr uint32_t scales[7][7]={
+ {29366,32963,36999,44000,49388,58733,65925},
+ {19600,22000,24694,29366,32963,39200,44000},
+ {26163,29366,32963,34923,39200,44000,49388},
+ {22000,26163,29366,31113,32963,39200,44000},
+ {32963,36999,41530,44000,49388,55437,58733},
+ {17461,20765,26163,31113,34923,39200,46616},
+ {52325,58733,65925,78399,88000,104650,117466}
+};
+struct Tuning{
+ uint32_t hz100[7]{};
+ uint32_t style=0;
+ Tuning(){select(0);}
+ bool select(unsigned id){
+  if(id>=7)return false;
+  style=id;
+  for(int i=0;i<7;i++)hz100[i]=scales[id][i];
+  return true;
+ }
+ bool custom()const{
+  if(style>=7)return true;
+  for(int i=0;i<7;i++)if(hz100[i]!=scales[style][i])return true;
+  return false;
+ }
+ uint32_t pitch(unsigned note,bool octave) const{
+  return note<7 ? hz100[note]*(octave?2u:1u) : 0u;
+ }
+ bool set(unsigned note,int value){
+  if(note>=7||value<6500||value>200000)return false;
+  hz100[note]=value;
+  return true;
+ }
+ bool valid() const{
+  if(style>=7)return false;
+  for(auto v:hz100)if(v<6500||v>200000)return false;
+  return true;
+ }
+};
 struct Settings{
- uint32_t version=0x52470301;
- uint8_t volume=32, lamp=65,rpm=8, sat=24;
+ uint32_t version=0x52470303;
+ uint8_t volume=32, lamp=65,rpm=8, sat=12;
  uint16_t floor=55,white[3]={100,100,100};
  uint8_t notes[7]={0,1,2,3,4,5,6};
+ uint8_t octave=0; // Former padding byte. Keep the wire and NVS layout.
 };
+static_assert(sizeof(Settings)==24, "settings ABI");
+inline bool migrate(Settings& s){
+ if(s.version==0x52470302){s.version=Settings{}.version;return true;}
+ if(s.version!=0x52470301)return false;
+ s.version=Settings{}.version;
+ s.octave=0;
+ if(s.sat==24)s.sat=Settings{}.sat;
+ return true;
+}
 struct Reading{
  uint16_t raw[3]={},clear=0;
  uint8_t rgb[3]={},depth=0;
  int16_t hue=-1;
  int8_t band=-1;
 };
-inline void classify(Reading& r,const Settings& c){
+// A narrow release margin prevents chatter near the cutoff. White, dark and
+// overexposed samples still count toward the normal three-frame stop.
+inline unsigned satThreshold(const Settings& c,bool tracking){
+ return tracking && c.sat>7 ? c.sat-3 : c.sat;
+}
+inline void classify(Reading& r,const Settings& c,bool tracking=false){
  float a[3]; int hi=0,lo=255;
  for(int i=0;i<3;i++){
   a[i]=r.raw[i]*100.f/c.white[i];
@@ -26,13 +81,15 @@ inline void classify(Reading& r,const Settings& c){
  }
  r.band=-1;r.hue=-1;r.depth=0;
  int d=hi-lo;
- if(r.clear<c.floor||r.clear>=20300||!d||100*d<c.sat*hi)return;
+ if(!d)return;
+ // Retain the measured hue and saturation even for rejected samples.
+ r.depth=uint8_t(100*d/hi);
  int R=r.rgb[0],G=r.rgb[1],B=r.rgb[2];
  float h=60.f*(R==hi?(G-B)/float(d):G==hi?2+(B-R)/float(d):4+(R-G)/float(d));
  if(h<0)h+=360;
  r.hue=int(h);
+ if(r.clear<c.floor||r.clear>=20300||r.depth<satThreshold(c,tracking))return;
  r.band=h<16||h>=335?0:h<43?1:h<75?2:h<165?3:h<205?4:h<260?5:6;
- r.depth=uint8_t(100*d/hi);
 }
 struct Gate{
  int8_t active=-1,candidate=-1;int hits=0;
@@ -44,7 +101,7 @@ struct Gate{
 };
 inline bool fresh(uint32_t now,uint32_t last){return uint32_t(now-last)<550;}
 inline bool valid(const Settings &s){
- if(s.version!=Settings{}.version||s.volume>100||s.lamp>100||s.rpm<1||s.rpm>33||s.sat<5||s.sat>95||s.floor<1||s.floor>15000)return false;
+ if(s.version!=Settings{}.version||s.octave>1||s.volume>100||s.lamp>100||s.rpm<1||s.rpm>33||s.sat<5||s.sat>95||s.floor<1||s.floor>15000)return false;
  for(auto v:s.white)if(!v)return false;
  for(auto v:s.notes)if(v>6)return false;
  return true;

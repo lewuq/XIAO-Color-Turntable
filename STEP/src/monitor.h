@@ -10,11 +10,19 @@ void stepMonitor(){
     start=millis();active=true;
     xSemaphoreTake(guard,portMAX_DELAY);String copy=history;xSemaphoreGive(guard);
     Serial.println(copy);
+    const auto& f=rx.tuning.hz100;
+    Serial.printf("Peer style=%lu octave=%u hz100=%lu,%lu,%lu,%lu,%lu,%lu,%lu\n",rx.tuning.style,rx.state.cfg.octave,f[0],f[1],f[2],f[3],f[4],f[5],f[6]);
     uint32_t io=0,reg=0;
     bool ok=drv::readReg(6,io)&&drv::readReg(0x6f,reg);
     Serial.printf("STEP uart=%d IOIN=%08lx DRV_STATUS=%08lx pwm=%d buttons=%d,%d\n",ok,io,reg,pulseOK,digitalRead(D15),digitalRead(D19));
    }else if(!strcmp(line,"STOP"))emergency=true;
-   else if(!strcmp(line,"AUTO")&&linked&&!updating&&!forceStop){
+   else if(linked&&!updating&&!forceStop&&rx.state.mode==STOP&&rx.state.cfg.version==Settings{}.version
+           &&!strncmp(line,"PLAY",4)&&line[4]>='0'&&line[4]<='6'&&!line[5]){
+    Request r{0,LISTEN,line[4]-'0'};xQueueSend(queueCmd,&r,0);
+   }else if(linked&&!updating&&!forceStop&&rx.state.mode==STOP&&rx.state.cfg.version==Settings{}.version
+           &&!strncmp(line,"STYLE",5)&&line[5]>='0'&&line[5]<='6'&&!line[6]){
+    Request r{0,STYLE,line[5]-'0'};xQueueSend(queueCmd,&r,0);
+   }else if(!strcmp(line,"AUTO")&&linked&&!updating&&!forceStop){
     Request r{0,AUTO,0};xQueueSend(queueCmd,&r,0);
    }
   }else if(c!='\r'&&pos<sizeof(line)-1)line[pos++]=c;

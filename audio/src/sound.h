@@ -1,6 +1,7 @@
 #pragma once
 #include "board_pins.h"
 #include "es8388.h"
+#include "chime.h"
 #include <driver/i2s_std.h>
 static_assert(D16==10 && D17==13 && D4==5 && D5==6);
 Preferences prefs;
@@ -10,49 +11,46 @@ struct Profile{Settings config;uint8_t inverted;};
 void loadProfile(){
  if(!prefs.begin("ringmusic",false)){event("NVS unavailable");return;}
  if(prefs.getBool("otaHold",false)){st.mode=STOP;prefs.remove("otaHold");}
+ Tuning saved;
+ if(prefs.getBytesLength("frequency")==sizeof saved&&
+    prefs.getBytes("frequency",&saved,sizeof saved)==sizeof saved&&saved.valid())tuning=saved;
+ // Upgrade a custom v1.1 scale without overwriting it. The former factory
+ // C-major table is replaced by Air only once during the version transition.
+ if(prefs.getBytesLength("frequency")==sizeof saved.hz100){
+  saved.select(2);
+  if(prefs.getBytes("frequency",saved.hz100,sizeof saved.hz100)==sizeof saved.hz100&&
+     saved.valid()&&saved.custom())tuning=saved;
+ }
  Profile data{};
- if(prefs.getBytesLength("profile")==sizeof data&&prefs.getBytes("profile",&data,sizeof data)==sizeof data&&valid(data.config)){
+ if(prefs.getBytesLength("profile")==sizeof data&&prefs.getBytes("profile",&data,sizeof data)==sizeof data){
+ bool migrated=migrate(data.config);
+ if(!valid(data.config)){event("Invalid profile");return;}
  cfg=data.config;st.reverseLED=data.inverted;st.saved=true;event("NVS profile restored");
+ if(migrated){
+  // Do not restart at the old maximum while converting the gain profile.
+  st.mode=STOP;dirty=true;st.saved=false;changed=millis();
+  event("Profile 1.2: check volume before Auto");
+ }
  }
 }
 void storeProfile(){
  Profile data{cfg,uint8_t(st.reverseLED)};
- st.saved=prefs.putBytes("profile",&data,sizeof data)==sizeof data;
+ st.saved=prefs.putBytes("profile",&data,sizeof data)==sizeof data&&
+          prefs.putBytes("frequency",&tuning,sizeof tuning)==sizeof tuning;
  dirty=!st.saved;changed=millis();event(dirty?"NVS write failed":"Profile saved");
 }
 Es8388 codec;
 i2s_chan_handle_t bus;
 std::atomic<unsigned> pcmBlocks{0},pcmErrors{0},peak{0};
-std::atomic<int> voice{0};
-constexpr int rate=44100;
+struct Voice{uint32_t word,style;};
+QueueHandle_t tones=nullptr;
 void synth(void*){
- // Detuned sine pair, octave shimmer and two feedback delays in RAM.
- const float notes[]={261.6256,293.6648,329.6276,349.2282,391.9954,440.,493.8833};
- static float echo[7907],air[12011],table[2048];
- for(int i=0;i<2048;i++)table[i]=sinf(i*6.2831853f/2048);
- int32_t buf[256];unsigned u=0,v=0,p=0,q=0,inc=0;int old=-1,age=0;
- float gain=0,env=0,master=0;
+ static chime::Engine engine;
+ engine.begin();
+ int32_t buf[256];Voice voice{};
  for(;;){
-  int word=voice.load(),note=(word&15)-1;
-  float level=((word>>4)&127)*.01f;
-  if(note>=0&&(old!=note||age>=rate*2)){
-   inc=uint32_t(notes[note]*(4294967296.0/rate));age=0;env=1;
-  }
-  old=note;
-  for(int i=0;i<128;i++){
-   gain+=(level-gain)*.003f;
-   master+=(((word>>11)*.01f)-master)*.005f;
-   p+=inc;q+=inc+inc/400;
-   env*=.999977f;
-   float x=(.52f*table[p>>21]+.28f*table[q>>21]+.16f*env*table[(p>>20)&2047])*env*gain;
-   float wet=echo[u]*.32f+air[v]*.23f;
-   echo[u]=note<0?0:x+.32f*air[v];air[v]=note<0?0:x+.34f*echo[u];
-   u=(u+1)%7907;v=(v+1)%12011;
-   float sample=(x+wet)*master*.46f;
-   int32_t val=int32_t(fmaxf(-1,fminf(1,sample))*30000)*65536;
-   buf[2*i]=buf[2*i+1]=val;
-   if(age<rate*3)age++;
-  }
+  xQueueReceive(tones,&voice,0);
+  engine.render(voice.word,buf,voice.style);
   size_t sent=0;
   if(i2s_channel_write(bus,buf,sizeof buf,&sent,80)!=ESP_OK||sent!=sizeof buf){++pcmErrors;delay(5);}
   else {++pcmBlocks;unsigned hi=0;for(int i=0;i<256;i+=2)hi=max(hi,unsigned(abs(buf[i]/65536)));if(hi>peak.load())peak=hi;}
@@ -62,18 +60,18 @@ bool speakerInit(){
  pinMode(D15,OUTPUT);digitalWrite(D15,LOW);
  if(!codec.prepare())return false;
  i2s_chan_config_t cc=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO,I2S_ROLE_MASTER);
- cc.dma_frame_num=128;cc.dma_desc_num=6;cc.auto_clear_after_cb=true;
+ cc.dma_frame_num=128;cc.dma_desc_num=10;cc.auto_clear_after_cb=true;
  if(i2s_new_channel(&cc,&bus,nullptr)!=ESP_OK)return false;
  i2s_std_config_t out={
- .clk_cfg=I2S_STD_CLK_DEFAULT_CONFIG(rate),
+ .clk_cfg=I2S_STD_CLK_DEFAULT_CONFIG(chime::rate),
  .slot_cfg=I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT,I2S_SLOT_MODE_STEREO),
  .gpio_cfg={.mclk=(gpio_num_t)D2,.bclk=(gpio_num_t)D1,.ws=(gpio_num_t)D3,.dout=(gpio_num_t)D6,.din=I2S_GPIO_UNUSED}};
  if(i2s_channel_init_std_mode(bus,&out)||i2s_channel_enable(bus)||!codec.start(OutputRoute::Speaker)||!codec.setMuted(false))return false;
- if(xTaskCreatePinnedToCore(synth,"chimes",4096,nullptr,4,nullptr,1)!=pdPASS)return false;
+ codec.reportPlaybackRegisters(OutputRoute::Speaker);
+ tones=xQueueCreate(1,sizeof(Voice));
+ if(!tones||xTaskCreatePinnedToCore(synth,"chimes",4096,nullptr,4,nullptr,1)!=pdPASS)return false;
  digitalWrite(D15,HIGH);return true;
 }
-volatile bool edge=false;
-void ARDUINO_ISR_ATTR onColor(){edge=true;}
 Gate gate;
 bool pwm=false;
 void illuminate(){
@@ -98,36 +96,97 @@ bool probe(){
  delay(4);
  return regWrite(0x81,236)&&regWrite(0x8f,1)&&regWrite(0x8c,0)&&regWrite(0xe6)&&regWrite(0x80,0x13);
 }
-void detect(){
- static uint32_t last=0,retry=0,lastIRQ=0;
- auto t=millis();
- if(!st.sensor){
-  gate={};st.band=-1;st.color={};st.irq=false;
-  if(t-retry<1600)return;
-  retry=t;st.sensor=probe();last=millis();
-  if(st.sensor)event("TCS34725 online");
-  return;
- }
- if(edge){edge=false;lastIRQ=t;}
- st.irq=lastIRQ&&t-lastIRQ<350;
- if(t-last<38||(!lastIRQ&&t-last<65))return;
- if(digitalRead(D16)&&t-last<65&&t-lastIRQ>7)return;
- uint8_t statusReg=0;uint16_t x[4];
- if(!regRead(0x93,&statusReg,1)||!(statusReg&1)||!regRead(0xb4,(uint8_t*)x,8)||!regWrite(0xe6)){
-  if(t-last>230){st.sensor=false;st.band=-1;event("Sensor lost");}
-  return;
- }
- last=t;auto &r=st.color;r.clear=x[0];
- for(int i=0;i<3;i++)r.raw[i]=x[i+1];
- classify(r,cfg);gate.feed(r.band);st.band=gate.active;
+// After codec setup only this task uses Wire. The main loop owns calibration,
+// the gate, st and all networking. Never wait for a sample or build a backlog.
+struct ColorFrame {
+ uint32_t at,seq,errors;
+ uint16_t channel[4];
+ bool irq,valid;
+};
+QueueHandle_t latestColor=nullptr;
+TaskHandle_t colorReader=nullptr;
+uint32_t frameSeq=0,frameAt=0,ioErrors=0;
+void ARDUINO_ISR_ATTR onColor(){
+ BaseType_t wake=pdFALSE;
+ vTaskNotifyGiveFromISR(colorReader,&wake);
+ if(wake==pdTRUE)portYIELD_FROM_ISR();
 }
+void colorTask(void*){
+ colorReader=xTaskGetCurrentTaskHandle();
+ attachInterrupt(D16,onColor,FALLING);
+ bool online=false;
+ ColorFrame f{};
+ uint32_t lastGood=0,lastIRQ=0;
+ for(;;){
+  if(updating){online=false;delay(50);continue;}
+  if(!online){
+   online=probe();
+   if(!online){
+    f.valid=false;f.at=millis();++f.errors;
+    xQueueOverwrite(latestColor,&f);
+    delay(1200);continue;
+   }
+   lastGood=millis();lastIRQ=0;
+   ulTaskNotifyTake(pdTRUE,0);
+  }
+  // Integration is about 48 ms. Accept a conversion IRQ or poll at 52 ms.
+  delay(39);
+  if(ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(13)))lastIRQ=millis();
+  if(updating)continue;
+  uint8_t statusReg=0;
+  bool ok=regRead(0x93,&statusReg,1)&&(statusReg&1)
+    &&regRead(0xb4,(uint8_t*)f.channel,8)&&regWrite(0xe6);
+  f.at=millis();
+  if(!ok){
+   ++f.errors;
+   if(f.at-lastGood<230)continue;
+   online=false;
+  }else{lastGood=f.at;++f.seq;}
+  f.valid=ok;f.irq=lastIRQ&&f.at-lastIRQ<350;
+  xQueueOverwrite(latestColor,&f);
+ }
+}
+void detect(){
+ ColorFrame f;
+ bool got=latestColor&&xQueueReceive(latestColor,&f,0)==pdTRUE;
+ if(got)ioErrors=f.errors;
+ if(got&&f.valid&&millis()-f.at<230){
+  if(!st.sensor)event("TCS34725 online");
+  frameAt=f.at;frameSeq=f.seq;st.sensor=true;st.irq=f.irq;
+  auto &r=st.color;r.clear=f.channel[0];
+  for(int i=0;i<3;i++)r.raw[i]=f.channel[i+1];
+  classify(r,cfg,gate.active>=0);gate.feed(r.band);st.band=gate.active;
+ }else if(got||millis()-frameAt>=230){
+  if(st.sensor)event("Sensor lost or stale");
+  gate={};st.band=-1;st.color={};st.irq=false;st.sensor=false;
+ }
+}
+int previewNote=-1;
+uint32_t previewAt=0;
+bool usbLimit=false;
 void apply(Request r){
  switch(r.op){
- case STOP:case MANUAL:case AUTO:st.mode=r.op;event(r.op==STOP?"Stopped":r.op==AUTO?"Auto":"Manual");return;
- case VOL:cfg.volume=r.val;break;
+ case LISTEN:
+  if(st.mode==STOP&&r.val>=0&&r.val<7&&st.speaker&&!updating&&(!linked||(!rx.busy&&!rx.state.running))){
+   previewNote=r.val;previewAt=millis();
+  }
+  return;
+ case HZ0:case HZ1:case HZ2:case HZ3:case HZ4:case HZ5:case HZ6:
+  if(!tuning.set(r.op-HZ0,r.val))return;
+  break;
+ case STANDARD:tuning.select(2);cfg.octave=0;break;
+ case STYLE:
+  if(!tuning.select(r.val))return;
+  cfg.octave=0;previewNote=-1;event("Sound preset applied");break;
+ case STOP:case MANUAL:case AUTO:
+  previewNote=-1;
+  if(r.op==STOP)usbLimit=false;
+  st.mode=r.op;event(r.op==STOP?"Stopped":r.op==AUTO?"Auto":"Manual");return;
+ case VOL:usbLimit=false;cfg.volume=r.val;break;
  case LAMP:cfg.lamp=r.val;illuminate();break;
  case INVERT:st.reverseLED=r.val;illuminate();break;
  case SPEED:cfg.rpm=r.val;break;
+ case OCTAVE:cfg.octave=r.val;break;
  case SAT:cfg.sat=r.val;break;
  case FLOOR:cfg.floor=r.val;break;
  case MAP:cfg.notes[r.val/10]=r.val%10;break;
@@ -144,17 +203,24 @@ void apply(Request r){
 void hwInit(){
  loadProfile();st.speaker=speakerInit();Wire.setTimeOut(18);
  event(st.speaker?"ES8388 speaker ready":"Speaker initialization failed");
- pinMode(D16,INPUT_PULLUP);attachInterrupt(D16,onColor,FALLING);
- pwm=ledcAttach(D17,2000,8);illuminate();if(!pwm)event("LED PWM failed");
- st.sensor=probe();event(st.sensor?"TCS34725 ready":"TCS34725 missing, retrying");
+ pinMode(D16,INPUT_PULLUP);
+ pwm=ledcAttach(D17,25000,8);illuminate();if(!pwm)event("LED PWM failed");
+ latestColor=xQueueCreate(1,sizeof(ColorFrame));
+ if(!latestColor||xTaskCreatePinnedToCore(colorTask,"color",4096,nullptr,3,nullptr,0)!=pdPASS)
+  event("Color task failed");
+ else event("Color reader core 0 / synth core 1");
 }
 void hardware(){
  static bool prev=false;
  if(prev!=updating){prev=updating.load();illuminate();if(prev){if(dirty)storeProfile();prefs.putBool("otaHold",true);}else prefs.remove("otaHold");}
  if(!updating)detect();
- if(dirty&&millis()-changed>1800&&!updating)storeProfile();
+ else {gate={};st.band=-1;st.sensor=false;st.irq=false;}
+ // Avoid a flash write in the middle of a note attack.
+ if(dirty&&millis()-changed>1800&&!updating&&previewNote<0)storeProfile();
  bool play=linked&&!rx.busy&&!updating&&st.mode!=STOP&&st.sensor&&st.band>=0&&rx.state.running;
- voice=play?((cfg.volume<<11)|((20+st.color.depth*8/10)<<4)|(1+cfg.notes[st.band])):0;
+ unsigned volume=usbLimit?min(30,int(cfg.volume)):cfg.volume;
+ int playing=play?cfg.notes[st.band]:-1;
+ unsigned depth=st.color.depth;
  // USB-only diagnostic. No saved settings or motor commands are changed.
  static uint32_t until=0,start=0,logAt=0;
  static bool test=false;
@@ -163,12 +229,14 @@ void hardware(){
   int ch=Serial.read();
   if(ch=='\n'){
    line[length]=0;length=0;
+   if(!strcmp(line,"LIMIT30")){usbLimit=true;Serial.println("USB monitor: 30% cap until Stop or volume change");}
+   if(!strncmp(line,"PLAY",4)&&line[4]>='0'&&line[4]<='6'&&!line[5])apply({0,LISTEN,line[4]-'0'});
    if(!strcmp(line,"STATUS")||!strcmp(line,"SPEAKER")||!strcmp(line,"COLOR")){
     until=millis()+20000;
-    Serial.println(history);
-    Serial.print("I2C:");
-    for(int a=8;a<120;a++){Wire.beginTransmission(a);if(!Wire.endTransmission())Serial.printf(" %02x",a);}
-    Serial.println();
+    xSemaphoreTake(guard,portMAX_DELAY);String copy=history;xSemaphoreGive(guard);
+    Serial.println(copy);
+    Serial.printf("Profile white=%u,%u,%u sat=%u floor=%u volume=%u octave=%u speed=%u mode=%u\n",
+      cfg.white[0],cfg.white[1],cfg.white[2],cfg.sat,cfg.floor,cfg.volume,cfg.octave,cfg.rpm,st.mode);
     test=!strcmp(line,"SPEAKER")&&st.speaker&&!linked&&st.mode!=STOP&&!updating;
     start=millis();peak=0;
     Serial.printf("ES8388=%d D15=%d speakerTest=%d\n",st.speaker,digitalRead(D15),test);
@@ -177,10 +245,18 @@ void hardware(){
  }
  auto elapsed=millis()-start;
  if(linked||updating||st.mode==STOP||elapsed>=4200)test=false;
- if(test)voice=(20<<11)|(75<<4)|(1+elapsed/600);
+ if(millis()-previewAt>=850||st.mode!=STOP||updating||(linked&&(rx.busy||rx.state.running)))previewNote=-1;
+ if(previewNote>=0){playing=previewNote;depth=75;volume=min(volume,30u);}
+ if(test){playing=elapsed/600;depth=75;volume=20;}
+ uint32_t pitch=playing<0?0:tuning.pitch(playing,cfg.octave);
+ const Voice voice{pitch?chime::command(pitch,depth,volume):0,tuning.style};
+ static Voice previous{};
+ if(tones&&(voice.word!=previous.word||voice.style!=previous.style)){
+  xQueueOverwrite(tones,&voice);previous=voice;
+ }
  if(until&&int32_t(until-millis())>0&&millis()-logAt>=400){
   logAt=millis();auto &r=st.color;
-  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,(voice.load()&15)-1,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0));
+  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,satThreshold(cfg,st.band>=0),volume,pitch,tuning.style);
  }
- quiet=!play&&!test;
+ quiet=!play&&!test&&previewNote<0;
 }

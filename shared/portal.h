@@ -9,12 +9,16 @@ void publish(){
  auto &c=a.cfg;auto&r=a.color;
  static int last=-3;
  if(a.band!=last){
-  last=a.band;char msg[80];snprintf(msg,sizeof msg,"Band %d RGB %u %u %u C %u",last,r.rgb[0],r.rgb[1],r.rgb[2],r.clear);event(msg);
+  last=a.band;char msg[128];
+  const char* reason=!a.sensor?"no sensor":r.clear<c.floor?"dark":r.clear>=20300?"overexposed":r.band<0?"low saturation":"color";
+  snprintf(msg,sizeof msg,"Band %d RGB %u %u %u C %u H %d S %u%% min %u%% %s",last,r.rgb[0],r.rgb[1],r.rgb[2],r.clear,r.hue,r.depth,c.sat,reason);event(msg);
  }
- char data[950];
+ const auto &tune=IS_AUDIO?tuning:rx.tuning;
+ const auto &freq=tune.hz100;
+ char data[1152];
  snprintf(data,sizeof data,
- R"({"role":"%c","online":%d,"ms":%lu,"rtt":%lu,"offset":%ld,"mode":%d,"band":%d,"rgb":[%u,%u,%u],"raw":[%u,%u,%u],"c":%u,"h":%d,"depth":%d,"irq":%d,"sensor":%d,"audio":%d,"motor":%d,"driver":%d,"mag":%d,"actual":%d,"volume":%u,"led":%u,"speed":%u,"sat":%u,"floor":%u,"invert":%d,"saved":%d,"map":[%d,%d,%d,%d,%d,%d,%d],"busy":%d,"pending":%d})",
- role,linked,millis(),rtt,offsetMs,a.mode,a.band,r.rgb[0],r.rgb[1],r.rgb[2],r.raw[0],r.raw[1],r.raw[2],r.clear,r.hue,r.depth,a.irq,a.sensor,a.speaker,m.running,m.driver,m.magnet,m.measured,c.volume,c.lamp,c.rpm,c.sat,c.floor,a.reverseLED,a.saved,c.notes[0],c.notes[1],c.notes[2],c.notes[3],c.notes[4],c.notes[5],c.notes[6],int(updating||rx.busy),int(tx.request.id!=0));
+ R"({"role":"%c","online":%d,"ms":%lu,"rtt":%lu,"offset":%ld,"mode":%d,"band":%d,"rgb":[%u,%u,%u],"raw":[%u,%u,%u],"c":%u,"h":%d,"depth":%d,"irq":%d,"sensor":%d,"audio":%d,"motor":%d,"driver":%d,"mag":%d,"actual":%d,"volume":%u,"led":%u,"speed":%u,"sat":%u,"octave":%u,"style":%lu,"custom":%d,"hz100":[%lu,%lu,%lu,%lu,%lu,%lu,%lu],"tunable":%d,"floor":%u,"invert":%d,"saved":%d,"map":[%d,%d,%d,%d,%d,%d,%d],"busy":%d,"pending":%d})",
+ role,linked,millis(),rtt,offsetMs,a.mode,a.band,r.rgb[0],r.rgb[1],r.rgb[2],r.raw[0],r.raw[1],r.raw[2],r.clear,r.hue,r.depth,a.irq,a.sensor,a.speaker,m.running,m.driver,m.magnet,m.measured,c.volume,c.lamp,c.rpm,c.sat,c.octave,tune.style,int(tune.custom()),freq[0],freq[1],freq[2],freq[3],freq[4],freq[5],freq[6],int(c.version==Settings{}.version),c.floor,a.reverseLED,a.saved,c.notes[0],c.notes[1],c.notes[2],c.notes[3],c.notes[4],c.notes[5],c.notes[6],int(updating||rx.busy),int(tx.request.id!=0));
  xSemaphoreTake(guard,portMAX_DELAY);status=data;xSemaphoreGive(guard);
 }
 bool authorized(bool write=false){
@@ -24,10 +28,13 @@ void respond(int code,const String& msg){web.send(code,"text/plain; charset=utf-
 void command(){
  if(!authorized(true))return respond(403,"Forbidden");
  String op=web.arg("k"),s=web.arg("v");
- if(s.length()>5||!s.length())return respond(400,"Missing value");
+ if(s.length()>6||!s.length())return respond(400,"Missing value");
  for(char ch:s)if(!isDigit(ch))return respond(400,"Invalid number");
  struct Spec{const char* name;uint8_t id;int lo,hi;};
- const Spec specs[]={{"stop",STOP,0,0},{"auto",AUTO,0,0},{"manual",MANUAL,0,0},{"volume",VOL,0,100},{"led",LAMP,0,100},{"speed",SPEED,1,33},{"sat",SAT,5,95},{"floor",FLOOR,1,15000},{"white",WHITE,0,0},{"reset",RESETWHITE,0,0},{"map",MAP,0,66},{"invert",INVERT,0,1},{"save",SAVE,0,0}};
+ const Spec specs[]={{"stop",STOP,0,0},{"auto",AUTO,0,0},{"manual",MANUAL,0,0},{"volume",VOL,0,100},{"led",LAMP,0,100},{"speed",SPEED,1,33},{"sat",SAT,5,95},{"floor",FLOOR,1,15000},{"white",WHITE,0,0},{"reset",RESETWHITE,0,0},{"map",MAP,0,66},{"invert",INVERT,0,1},{"save",SAVE,0,0},{"octave",OCTAVE,0,1},
+  {"hz0",HZ0,6500,200000},{"hz1",HZ1,6500,200000},{"hz2",HZ2,6500,200000},
+  {"hz3",HZ3,6500,200000},{"hz4",HZ4,6500,200000},{"hz5",HZ5,6500,200000},
+  {"hz6",HZ6,6500,200000},{"standard",STANDARD,0,0},{"listen",LISTEN,0,6},{"style",STYLE,0,6}};
  for(auto &sp:specs)if(op==sp.name){
   int v=s.toInt();if(v<sp.lo||v>sp.hi||(sp.id==MAP&&v%10>6))break;
   if(sp.id==STOP){emergency=true;return respond(200,"STOP");}
