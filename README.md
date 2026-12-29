@@ -37,7 +37,7 @@ The PDF has 8 sheets. Print in color on matte white stock at **100% / Actual siz
 | [STEP](STEP) · XIAO ESP32S3 Plus | Drives the motor, reports speed and checks AS5600 feedback when a valid magnet is present. Falls back to commanded step rate without feedback. |
 | [Shared firmware](shared) | Links the boards over 2.4 GHz Wi-Fi, serves the web console and handles authenticated OTA updates. Both builds need this directory. |
 
-The audio board requests motion after two matching color samples and waits for a running report before sounding a note. Three neutral samples silence the note. Once the disc is moving, Auto crosses blank paper for up to one more turn. The two boards exchange authenticated UDP packets on port 34725 about every 50 ms. A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
+The audio board requests motion after two matching color samples and waits for a running report before sounding a note. Three neutral samples silence the note. Once the disc is moving, Auto crosses blank paper for up to one more turn. The two boards exchange authenticated UDP packets on port 34725 every 40 ms (audio) and 43 ms (STEP). A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
 
 ## First spin
 
@@ -154,3 +154,9 @@ At 115200 baud, send `STATUS` plus a newline to audio for a short sensor trace. 
 Stop playback and use each board's own OTA page. Update STEP first, wait for reconnection, then update audio and reselect Auto. Use only the matching `.ota` with the original keys. Normal OTA keeps the audio board's NVS settings, including preset, custom frequencies, octave, note mapping, volume and calibration. Preserve the partition layout and avoid a full erase. USB recovery is required if the new image cannot boot.
 
 The renders illustrate the intended assembly. Verify clearances, optical distance, actual motor speed, audio output and update recovery on your hardware.
+
+### Dual serial diagnostics
+
+Install pyserial, close other serial monitors and run `python tests/serial_health.py --audio COM19 --step COM10 --seconds 30`. It sends STATUS only. It reports round-trip times and changes in link drop, sensor frame and I²S write error counters. Compare a stopped preview with normal playback to help isolate a noisy transition, a lost connection or interference while the motor runs.
+
+Both boards use 2.4 GHz channel 1 at 20 MHz by default. The 550 ms timeout still applies. Upgrade both targets for the complete counters.

@@ -1,5 +1,6 @@
 #pragma once
 #include "link.h"
+#include <esp_wifi.h>
 #if IS_AUDIO
 #include "../audio/src/sound.h"
 #else
@@ -9,16 +10,21 @@
 void setup(){
  Serial.begin(115200);
  guard=xSemaphoreCreateMutex();queueCmd=xQueueCreate(12,sizeof(Request));
- event(IS_AUDIO?"Ringwood-A 1.2":"Ringwood-S 1.2");
+ event(IS_AUDIO?"Ringwood-A 1.2.2":"Ringwood-S 1.2.2");
  hwInit();
  WiFi.persistent(false);WiFi.mode(IS_AUDIO?WIFI_AP:WIFI_AP_STA);WiFi.setSleep(false);
+ // Keep both APs on the same narrow channel. The station can still find
+ // older audio firmware on another channel during a rolling upgrade.
+ constexpr int radioChannel=1;
+ if(esp_wifi_set_bandwidth(WIFI_IF_AP,WIFI_BW_HT20)!=ESP_OK)event("AP bandwidth unchanged");
  IPAddress ip(192,168,IS_AUDIO?41:42,1);
  WiFi.softAPConfig(ip,ip,IPAddress(255,255,255,0));
- bool ap=WiFi.softAP(IS_AUDIO?"Ring-Audio":"Ring-Step",AP_KEY,6,0,5);
+ bool ap=WiFi.softAP(IS_AUDIO?"Ring-Audio":"Ring-Step",AP_KEY,radioChannel,0,5);
  event(ap?(IS_AUDIO?"Ring-Audio 192.168.41.1":"Ring-Step 192.168.42.1"):"AP failed");
  #if !IS_AUDIO
+ if(esp_wifi_set_bandwidth(WIFI_IF_STA,WIFI_BW_HT20)!=ESP_OK)event("STA bandwidth unchanged");
  partner=IPAddress(192,168,41,1);
- WiFi.setAutoReconnect(true);WiFi.begin("Ring-Audio",AP_KEY);
+ WiFi.setAutoReconnect(true);WiFi.begin("Ring-Audio",AP_KEY,radioChannel);
  #endif
  bootId=esp_random()|1;
  if(!udp.begin(port))event("UDP failed");

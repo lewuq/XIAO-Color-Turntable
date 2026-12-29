@@ -49,7 +49,7 @@ void event(const char *msg){
  xSemaphoreGive(guard);
 }
 WiFiUDP udp;
-uint32_t rtt=0;
+uint32_t rtt=0,linkDrops=0,sendErrors=0;
 int32_t offsetMs=0;
 bool signPacket(const uint8_t *body,size_t bytes,uint8_t* out){
  return !mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),(const unsigned char*)LINK_KEY,strlen(LINK_KEY),body,bytes,out);
@@ -78,12 +78,13 @@ void receive(){
  }
  bool ok=heard&&fresh(millis(),heard)&&fresh(millis(),rx.reply);
  static bool prev=false;
- if(ok!=prev){event(ok?"Peer online":"Link timeout: outputs off");prev=ok;}
+ if(ok!=prev){if(!ok)++linkDrops;event(ok?"Peer online":"Link timeout: outputs off");prev=ok;}
  linked=ok;
 }
 void sendFrame(){
  static uint32_t sent=0;
- if(millis()-sent<50)return;
+ // Offset the two periods to avoid repeated simultaneous transmissions.
+ if(millis()-sent<(IS_AUDIO?40u:43u))return;
  sent=millis();
  if(IS_AUDIO?!rx.boot:WiFi.status()!=WL_CONNECTED)return;
  tx.boot=bootId;tx.seq++;tx.stamp=sent;tx.reply=rx.stamp;tx.echo=rx.boot;tx.state=st;tx.busy=updating;
@@ -96,6 +97,7 @@ void sendFrame(){
  if(IS_AUDIO)tx.tuning=tuning;
  memcpy(wire,&tx,bytes);
  if(signPacket(wire,bytes,wire+bytes)&&udp.beginPacket(partner,port)){
-  udp.write(wire,bytes+32);udp.endPacket();
- }
+  size_t written=udp.write(wire,bytes+32);
+  if(!udp.endPacket()||written!=bytes+32)++sendErrors;
+ }else ++sendErrors;
 }
