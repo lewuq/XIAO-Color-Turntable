@@ -1,0 +1,15 @@
+.pio/
+.vscode/
+__pycache__/
+release/
+*.bin
+*.elf
+*.ota
+*.exe
+*.log
+*.zip
+private.h
+本机连接信息.txt
+.env*
+.DS_Store
+Thumbs.db

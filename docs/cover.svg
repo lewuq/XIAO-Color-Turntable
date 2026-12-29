@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="464" viewBox="0 0 1280 464">
+<title>XIAO Color Turntable — seven optical notes</title>
+<defs>
+<radialGradient id="bg" cx=".74" cy=".6" r=".72"><stop stop-color="#462784"/><stop offset=".56" stop-color="#20193e"/><stop offset="1" stop-color="#0c0c1b"/></radialGradient>
+<linearGradient id="ice" x2="1" y2=".25"><stop stop-color="#6afce0"/><stop offset=".48" stop-color="#82baff"/><stop offset="1" stop-color="#e1abff"/></linearGradient>
+<linearGradient id="chrome" x2="1" y2=".35"><stop stop-color="#847eaf"/><stop offset=".24" stop-color="#fcfdff"/><stop offset=".56" stop-color="#7ba8f8"/><stop offset=".86" stop-color="#e2e0ff"/><stop offset="1" stop-color="#9b87c8"/></linearGradient>
+<linearGradient id="wave">
+<stop offset="0.000" stop-color="#ff4267"/>
+<stop offset="0.167" stop-color="#ff853f"/>
+<stop offset="0.333" stop-color="#ffd740"/>
+<stop offset="0.500" stop-color="#55eca1"/>
+<stop offset="0.667" stop-color="#36e4f6"/>
+<stop offset="0.833" stop-color="#527aff"/>
+<stop offset="1.000" stop-color="#c074ff"/>
+</linearGradient>
+<pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ffffff" opacity=".12"/></pattern>
+<style>@media (prefers-reduced-motion: no-preference) { .disc {animation:spin 18s linear infinite;transform-origin:0 0} @keyframes spin {to {transform:rotate(360deg)}} }</style>
+</defs>
+<rect width="1280" height="464" rx="26" fill="url(#bg)"/>
+<rect x="600" width="655" height="464" fill="url(#dots)"/>
+<g font-family="Consolas,monospace" font-size="17" font-weight="bold" letter-spacing="3">
+<path d="M66 54v12m7-20v27m7-32v37m7-26v14m7-19v25" stroke="#5df9cd" stroke-width="4" stroke-linecap="round"/>
+<text x="116" y="66" fill="#93ffe2">XIAO   /   OPTICAL INSTRUMENT</text>
+<text x="57" y="179" font-family="Arial,sans-serif" font-weight="900" font-size="110" letter-spacing="-6" fill="#fcfaff">Color</text>
+<text x="56" y="282" font-family="Arial,sans-serif" font-weight="900" font-size="110" letter-spacing="-6" fill="url(#ice)">Turntable</text>
+<path d="M67 318v16l14-8Z" fill="#77f9e0"/><text x="99" y="333" fill="#e7e1ff" font-size="18" letter-spacing="2">SEVEN COLORS. SEVEN NOTES.</text>
+<path fill="none" stroke-width="3.1" stroke-linecap="round" stroke="url(#wave)" d="M68.0 391.0v6.0 M72.7 381.9v24.1 M77.3 385.7v16.6 M82.0 387.5v13.0 M86.6 386.7v14.6 M91.2 390.8v6.4 M95.9 389.4v9.1 M100.6 386.8v14.4 M105.2 386.5v14.9 M109.8 375.0v38.0 M114.5 385.7v16.5 M119.2 370.1v47.8 M123.8 369.4v49.1 M128.4 383.3v21.3 M133.1 369.8v48.4 M137.8 385.9v16.2 M142.4 387.2v13.5 M147.1 387.3v13.3 M151.7 388.9v10.3 M156.4 373.5v41.0 M161.0 381.2v25.7 M165.7 377.3v33.5 M170.3 373.8v40.4 M174.9 390.2v7.6 M179.6 379.7v28.5 M184.2 386.2v15.5 M188.9 388.3v11.4 M193.6 389.4v9.2 M198.2 390.9v6.2 M202.9 387.3v13.3 M207.5 386.6v14.8 M212.2 387.2v13.7 M216.8 381.6v24.9 M221.5 389.0v10.0 M226.1 382.5v23.0 M230.8 384.0v20.0 M235.4 388.3v11.4 M240.1 385.4v17.2 M244.7 390.2v7.5 M249.4 389.4v9.2 M254.0 384.5v19.1 M258.6 387.7v12.6 M263.3 369.8v48.4 M268.0 379.2v29.5 M272.6 369.3v49.4 M277.2 362.8v62.4 M281.9 388.1v11.9 M286.6 369.5v49.0 M291.2 383.5v21.1 M295.9 387.9v12.2 M300.5 388.1v11.8 M305.1 390.8v6.4 M309.8 378.6v30.7 M314.5 381.4v25.1 M319.1 383.5v21.0 M323.8 377.8v32.4 M328.4 389.3v9.4 M333.1 382.7v22.7 M337.7 385.8v16.4 M342.4 389.2v9.6 M347.0 389.2v9.6 M351.7 390.7v6.6 M356.3 387.9v12.3 M361.0 385.9v16.2 M365.6 388.7v10.6 M370.2 381.2v25.5 M374.9 386.8v14.3 M379.6 382.6v22.9 M384.2 381.0v25.9 M388.9 389.4v9.2 M393.5 383.2v21.6 M398.2 389.1v9.7 M402.8 389.5v9.0 M407.5 381.8v24.4 M412.1 390.4v7.1 M416.8 366.8v54.5 M421.4 372.5v43.1 M426.1 372.8v42.4 M430.7 360.3v67.3 M435.4 388.5v11.0 M440.0 372.8v42.4 M444.7 382.6v22.9 M449.3 389.0v10.0 M454.0 389.1v9.7 M458.6 389.6v8.8 M463.3 383.1v21.7 M467.9 382.7v22.7 M472.6 387.4v13.3 M477.2 380.2v27.6 M481.9 387.6v12.8 M486.5 384.2v19.6 M491.2 385.1v17.9 M495.8 390.0v7.9 M500.5 389.0v9.9 M505.1 390.6v6.8 M509.8 388.5v11.1 M514.4 385.2v17.6 M519.0 390.3v7.5 M523.7 380.1v27.8 M528.4 383.5v21.1 M533.0 382.0v24.0 M537.7 376.0v36.1 M542.3 390.4v7.2 M547.0 380.5v26.9 M551.6 387.4v13.2 M556.2 389.8v8.3 M560.9 379.9v28.1 M565.5 387.7v12.6 M570.2 367.8v52.4 M574.9 368.3v51.4 M579.5 379.4v29.2 M584.2 363.2v61.6 M588.8 384.5v19.0 M593.5 378.1v31.9 M598.1 383.2v21.5 M602.8 390.1v7.8 M607.4 389.9v8.1 M612.1 389.2v9.6 M616.7 386.0v16.0 M621.4 383.4v21.2 M626.0 389.7v8.6 M630.7 381.2v25.6"/>
+<g transform="translate(934,232)">
+<circle r="240" fill="none" stroke="#d5bdff" stroke-opacity=".35" stroke-width="9" stroke-dasharray="1 6.54"/>
+<circle cy="9" r="217" fill="#0b071b"/>
+<circle r="217" fill="#121020" stroke="url(#chrome)" stroke-width="3"/>
+<g class="disc">
+<circle r="155" fill="none" stroke="#ff4267" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(-90.00)"/>
+<circle r="155" fill="none" stroke="#ff853f" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(-38.57)"/>
+<circle r="155" fill="none" stroke="#ffd740" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(12.86)"/>
+<circle r="155" fill="none" stroke="#55eca1" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(64.29)"/>
+<circle r="155" fill="none" stroke="#36e4f6" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(115.71)"/>
+<circle r="155" fill="none" stroke="#527aff" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(167.14)"/>
+<circle r="155" fill="none" stroke="#c074ff" stroke-width="80" stroke-dasharray="137.9 1000" transform="rotate(218.57)"/>
+<circle r="80" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="84" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="88" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="92" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="96" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="100" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="104" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="108" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="112" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="116" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="120" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="124" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="128" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="132" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="136" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="140" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="144" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="148" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="152" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="156" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="160" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="164" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="168" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="172" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="176" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="180" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="184" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="188" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="192" fill="none" stroke="#0b1024" opacity=".21"/>
+<circle r="196" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="200" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="204" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="208" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<circle r="212" fill="none" stroke="#c0b4fa" opacity=".21"/>
+<text x="42.52" y="-82.29" font-size="18" fill="white" text-anchor="middle">C</text>
+<text x="95.54" y="-15.81" font-size="18" fill="white" text-anchor="middle">D</text>
+<text x="76.62" y="67.10" font-size="18" fill="white" text-anchor="middle">E</text>
+<text x="0.00" y="104.00" font-size="18" fill="white" text-anchor="middle">F</text>
+<text x="-76.62" y="67.10" font-size="18" fill="white" text-anchor="middle">G</text>
+<text x="-95.54" y="-15.81" font-size="18" fill="white" text-anchor="middle">A</text>
+<text x="-42.52" y="-82.29" font-size="18" fill="white" text-anchor="middle">B</text>
+</g>
+<circle r="74" fill="#1f1941" stroke="url(#ice)" stroke-width="2"/>
+<circle r="60" fill="none" stroke="#63558f" stroke-dasharray="2 4"/>
+<circle r="13" fill="url(#chrome)"/><circle r="6" fill="#161628"/>
+<path d="M-23-28v-14l12 7Z M-6-42h4v14h-4z M2-42h4v14h-4z M12-42l11 7-11 7Z" fill="#84f5e9"/>
+<text y="40" x="1" text-anchor="middle" font-size="13" fill="#ddd2ff">07</text>
+</g>
+<g transform="translate(1194 83)">
+<circle r="49" fill="#0b0918" stroke="#9283b8" stroke-width="2"/>
+<circle r="37" fill="url(#chrome)"/><circle r="29" fill="#2b234c"/>
+<path d="M4 7L-17 175 -94 262" stroke="#07071b" opacity=".6" stroke-width="24" fill="none"/>
+<path d="M0 0L-24 168 -102 252" stroke="url(#chrome)" stroke-width="15" fill="none" stroke-linejoin="round"/>
+<circle r="14" fill="url(#chrome)"/><circle r="6" fill="#1b1937"/>
+<g transform="translate(-96 245) rotate(43)">
+<rect x="-20" y="-42" width="40" height="77" rx="8" fill="#0f0d20" stroke="#dccbff" stroke-width="2"/>
+<rect x="-12" y="-31" width="24" height="38" rx="4" fill="#574977"/>
+<circle cy="21" r="6" fill="#72ffeb"/></g></g></g></svg>
