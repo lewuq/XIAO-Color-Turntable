@@ -53,6 +53,8 @@ struct Engine {
  }
  unsigned u=0,v=0,p=0,inc=0,age=0,current=0,patch=0;
  float gain=0,env=0,master=0,fade=0;
+ unsigned oldP=0,oldInc=0,beat=0;
+ float blend=0,oldLevel=0,gapMix=0,oldFirst=0,oldSecond=0,oldThird=0;
  void begin(){
   #ifdef ARDUINO_ARCH_ESP32
   lines=static_cast<Delays*>(heap_caps_calloc(1,sizeof(Delays),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
@@ -65,16 +67,23 @@ struct Engine {
   unsigned i=phase>>21;
   return table[i]+(table[i+1]-table[i])*((phase&0x1fffff)*(1.f/2097152));
  }
- void render(uint32_t word,int32_t *buf,unsigned style=0){
+ void render(uint32_t word,int32_t *buf,unsigned style=0,bool gap=false){
   const unsigned pitch=word&0x7ffff;
   if(style>=7)style=0;
   const float level=pitch?(52+((word>>19)&63))*.01f:0;
   const float target=(word>>25)*.01f;
   const unsigned nextInc=uint32_t(pitch*(4294967296.0/(100*rate)));
+  // Crossfade adjacent colors over 65 ms. STOP retains the short release.
+  if(current&&pitch&&pitch!=current&&blend<=0){
+   const auto &prev=patches[patch];
+   oldP=p;oldInc=inc;oldFirst=1-prev.second-prev.third;oldSecond=prev.second;oldThird=prev.third*env;
+   oldLevel=gain*fade*fade*(3-2*fade)*(prev.sustain+(1-prev.sustain)*env);
+   blend=1;inc=nextInc;current=pitch;patch=style;age=0;env=1;p=0;fade=1;
+  }
   for(int i=0;i<128;i++){
    // Bring the old waveform to zero over 4 ms before changing pitch or
    // retriggering. A smooth attack also suppresses clicks during rapid edits.
-   bool change=pitch!=current||patch!=style||age>=rate*2;
+   bool change=!pitch||((pitch!=current||patch!=style||age>=rate*2)&&blend<=0);
    if(change&&fade<=0){
     inc=nextInc;current=pitch;patch=style;age=0;env=1;p=0;
     change=false;
@@ -89,6 +98,20 @@ struct Engine {
    const float gate=fade*fade*(3-2*fade);
    float x=((1-t.second-t.third)*sine(p)+t.second*sine(p*2u)
              +t.third*env*sine(p*3u))*(t.sustain+(1-t.sustain)*env)*gate*gain;
+   if(blend>0){
+    oldP+=oldInc;
+    float old=oldLevel*(oldFirst*sine(oldP)
+                        +oldSecond*sine(2u*oldP)+oldThird*sine(3u*oldP));
+    float w=blend*blend*(3-2*blend);
+    x+=w*(old-x);
+    blend=fmaxf(0.f,blend-(pitch?1.f/2867:1.f/176));
+   }
+   // Two soft pulses per 96 BPM beat during white gaps, same pitch.
+   gapMix+=.001f*((gap?1.f:0.f)-gapMix);
+   if(gap||gapMix>.0001f){
+    beat+=155826u;
+    x*=1.f+gapMix*(-.32f+.21f*sine(beat*2u+0x40000000u)+.10f*sine(beat+0x40000000u));
+   }else beat=0;
    // Complementary first-order bands near 250 Hz and 3.2 kHz.
    // Zero gain gives an exact bypass. Smooth live edits to avoid clicks.
    bass+=.03499f*(x-bass);

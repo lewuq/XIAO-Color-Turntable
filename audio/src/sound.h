@@ -50,14 +50,14 @@ void storeProfile(){
 Es8388 codec;
 i2s_chan_handle_t i2sOut;
 std::atomic<unsigned> pcmBlocks{0},pcmErrors{0},peak{0};
-struct Voice{uint32_t word,style;Effects fx;};
+struct Voice{uint32_t word,style;Effects fx;bool gap;};
 chime::Engine engine;
 QueueHandle_t tones=nullptr;
 void synth(void*){
  int32_t buf[256];Voice voice{};
  for(;;){
   if(xQueueReceive(tones,&voice,0)==pdPASS)engine.configure(voice.fx);
-  engine.render(voice.word,buf,voice.style);
+  engine.render(voice.word,buf,voice.style,voice.gap);
   size_t sent=0;
   if(i2s_channel_write(i2sOut,buf,sizeof buf,&sent,80)!=ESP_OK||sent!=sizeof buf){++pcmErrors;delay(5);}
   else {++pcmBlocks;unsigned hi=0;for(int i=0;i<256;i+=2)hi=max(hi,unsigned(abs(buf[i]/65536)));if(hi>peak.load())peak=hi;}
@@ -253,6 +253,8 @@ void hardware(){
   int ch=Serial.read();
   if(ch=='\n'){
    line[length]=0;length=0;
+   if(!strcmp(line,"WHITE")&&!updating&&st.sensor&&linked&&st.mode==STOP&&!rx.state.running)apply({0,WHITE,0});
+   if(!strcmp(line,"VOL20")&&!updating)apply({0,VOL,20});
    if(!strcmp(line,"LIMIT30")){usbLimit=true;Serial.println("USB monitor: 30% cap until Stop or volume change");}
    if(!strncmp(line,"PLAY",4)&&line[4]>='0'&&line[4]<='6'&&!line[5])apply({0,LISTEN,line[4]-'0'});
    if(!strcmp(line,"STATUS")||!strcmp(line,"SPEAKER")||!strcmp(line,"COLOR")){
@@ -273,14 +275,14 @@ void hardware(){
  if(previewNote>=0){playing=previewNote;depth=75;volume=min(volume,30u);}
  if(test){playing=elapsed/600;depth=75;volume=20;}
  uint32_t pitch=playing<0?0:tuning.pitch(playing,cfg.octave);
- const Voice voice{pitch?chime::command(pitch,depth,volume):0,tuning.style,effects};
+ const Voice voice{pitch?chime::command(pitch,depth,volume):0,tuning.style,effects,sustain.holding&&st.color.band<0&&playing>=0};
  static Voice previous{};
- if(tones&&(voice.word!=previous.word||voice.style!=previous.style||voice.fx!=previous.fx)){
+ if(tones&&(voice.word!=previous.word||voice.style!=previous.style||voice.gap!=previous.gap||voice.fx!=previous.fx)){
   xQueueOverwrite(tones,&voice);previous=voice;
  }
  if(until&&int32_t(until-millis())>0&&millis()-logAt>=400){
   logAt=millis();auto &r=st.color;
-  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu uartbad=%lu free=%lu minfree=%lu psram=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,cfg.sat,volume,pitch,tuning.style,linkDrops,sendErrors,decoder.errors+authErrors,tx.health.free,tx.health.low,tx.health.psram);
+  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu uartbad=%lu free=%lu minfree=%lu psram=%lu gap=%d\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,cfg.sat,volume,pitch,tuning.style,linkDrops,sendErrors,decoder.errors+authErrors,tx.health.free,tx.health.low,tx.health.psram,int(voice.gap));
  }
  tx.health.frame=frameSeq;tx.health.ioErrors=ioErrors;tx.health.pcmErrors=pcmErrors.load();
  quiet=playing<0;

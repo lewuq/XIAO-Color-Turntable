@@ -53,6 +53,20 @@ void effectsTest(){
  puts("PASS: flat EQ, mid gain, delay/reverb, no-memory dry fallback");
 }
 int main(){
+ {
+  chime::Engine e;e.begin();int32_t buf[256];
+  for(int i=0;i<100;i++)e.render(chime::command(29366,75,20),buf);
+  for(int i=0;i<500;i++){
+   e.render(chime::command(29366,75,20),buf,0,true);
+   assert(std::any_of(buf,buf+256,[](int32_t x){return x!=0;}));
+  }
+  assert(e.gapMix>.99f);
+  e.render(chime::command(44000,75,20),buf);
+  assert(e.blend>.9f&&e.current==44000);
+  for(int i=0;i<24;i++)e.render(chime::command(44000,75,20),buf);
+  assert(e.blend==0&&e.gapMix<.06f);
+  puts("PASS: white pulse and color crossfade");
+ }
  effectsTest();
  Tuning t;
  assert(t.style==0&&t.pitch(0,false)==29366&&!t.custom()&&!t.select(7));
