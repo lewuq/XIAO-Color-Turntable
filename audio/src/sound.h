@@ -11,9 +11,9 @@ struct Profile{Settings config;uint8_t inverted;};
 void loadProfile(){
  if(!prefs.begin("ringmusic",false)){event("NVS unavailable");return;}
  // Hold on a one-time firmware migration even when a color is under the arm.
- if(prefs.getUInt("revision",0)!=122){
+ if(prefs.getUInt("revision",0)!=124){
   if(prefs.getBytesLength("profile"))st.mode=STOP;
-  prefs.putUInt("revision",122);
+  prefs.putUInt("revision",124);
  }
  if(prefs.getBool("otaHold",false)){st.mode=STOP;prefs.remove("otaHold");}
  Tuning saved;
@@ -160,7 +160,7 @@ void detect(){
   frameAt=f.at;frameSeq=f.seq;st.sensor=true;st.irq=f.irq;
   auto &r=st.color;r.clear=f.channel[0];
   for(int i=0;i<3;i++)r.raw[i]=f.channel[i+1];
-  classify(r,cfg,gate.active>=0);gate.feed(r.band);st.band=gate.active;
+  classify(r,cfg);gate.feed(r.band);st.band=gate.active;
  }else if(got||millis()-frameAt>=230){
   if(st.sensor)event("Sensor lost or stale");
   gate={};st.band=-1;st.color={};st.irq=false;st.sensor=false;
@@ -261,7 +261,7 @@ void hardware(){
  }
  if(until&&int32_t(until-millis())>0&&millis()-logAt>=400){
   logAt=millis();auto &r=st.color;
-  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,satThreshold(cfg,st.band>=0),volume,pitch,tuning.style,linkDrops,sendErrors);
+  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,cfg.sat,volume,pitch,tuning.style,linkDrops,sendErrors);
  }
  quiet=!play&&!test&&previewNote<0;
 }

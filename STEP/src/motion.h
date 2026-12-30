@@ -2,7 +2,6 @@
 
 bool pulseOK=false,fault=false;
 #include "monitor.h"
-#include "rest.h"
 void motorOff(){
  drv::enable(false);
  if(pulseOK)ledcWrite(D2,0);
@@ -43,15 +42,8 @@ void hardware(){
  if(st.running&&now-moving>1300){fault=true;event("AS5600 no motion; inspect and reboot");}
  if(fault)st.driver=false;
  auto &m=rx.state;
- static PaperRest rest;
  const bool allowed=linked&&!forceStop&&!rx.busy&&!updating&&st.driver;
- const bool autoPlay=allowed&&m.mode==AUTO&&m.sensor;
- const bool paper=m.color.clear>=m.cfg.floor&&m.color.clear<20300;
- const bool autoRun=rest.advance(now,hz,autoPlay,m.band>=0,paper);
- const bool run=autoRun||(allowed&&m.mode==MANUAL);
- static bool inRest=false;
- bool gap=autoRun&&m.band<0;
- if(gap!=inRest){inRest=gap;event(gap?"Paper rest: coasting up to one turn":(run?"Color resumed":"Paper rest ended"));}
+ const bool run=wantsMotion(allowed,m.mode,m.sensor,m.band);
  if(!run){
   if(st.running){motorOff();event("Motor off");}
   hz=0;moving=now;quiet=true;return;

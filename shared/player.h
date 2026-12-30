@@ -10,7 +10,7 @@
 void setup(){
  Serial.begin(115200);
  guard=xSemaphoreCreateMutex();queueCmd=xQueueCreate(12,sizeof(Request));
- event(IS_AUDIO?"Ringwood-A 1.2.2":"Ringwood-S 1.2.2");
+ event(IS_AUDIO?"Ringwood-A 1.2.4":"Ringwood-S 1.2.4");
  hwInit();
  WiFi.persistent(false);WiFi.mode(IS_AUDIO?WIFI_AP:WIFI_AP_STA);WiFi.setSleep(false);
  // Keep both APs on the same narrow channel. The station can still find

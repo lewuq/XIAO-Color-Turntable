@@ -12,7 +12,7 @@
 
 **Draw a melody on paper.** A sensor on the arm reads each color as it passes. Hue picks the note, saturation shapes the volume, and the width of the stripe sets how long the color stays under the sensor. At the default 8 RPM, one revolution takes 7.5 seconds.
 
-With the default **Air** preset, painting a red flower blue moves its pitch from 293.66 to 587.33 Hz. Leave a white gap to draw a rest.
+With the default **Air** preset, painting a red flower blue moves its pitch from 293.66 to 587.33 Hz. In Auto, a white gap stops the platter. Use Manual to keep turning through gaps in the drawing.
 
 <p align="center">
   <img src="docs/turntable.png" width="49%" alt="Assembled tree-stump turntable render">
@@ -37,7 +37,7 @@ The PDF has 8 sheets. Print in color on matte white stock at **100% / Actual siz
 | [STEP](STEP) · XIAO ESP32S3 Plus | Drives the motor, reports speed and checks AS5600 feedback when a valid magnet is present. Falls back to commanded step rate without feedback. |
 | [Shared firmware](shared) | Links the boards over 2.4 GHz Wi-Fi, serves the web console and handles authenticated OTA updates. Both builds need this directory. |
 
-The audio board requests motion after two matching color samples and waits for a running report before sounding a note. Three neutral samples silence the note. Once the disc is moving, Auto crosses blank paper for up to one more turn. The two boards exchange authenticated UDP packets on port 34725 every 40 ms (audio) and 43 ms (STEP). A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
+The audio board requests motion after two matching color samples and waits for a running report before sounding a note. In Auto, three consecutive rejected readings silence the note and stop the step pulses. The reader stays active. Two matching color samples restart the platter, even after a long pause. If the disc stops on a blank, bring a colored area under the sensor or move the arm. The two boards exchange authenticated UDP packets on port 34725 every 40 ms (audio) and 43 ms (STEP). A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
 
 ## First spin
 
@@ -72,7 +72,7 @@ Connect to either hotspot, stay connected without internet and open its local ad
 | Ring-Audio | http://192.168.41.1/ | `release/audio.ota` |
 | Ring-Step | http://192.168.42.1/ | `release/STEP.ota` |
 
-Both consoles control Auto, Manual, Stop, speed (1–33 RPM), master volume, lamp intensity and polarity, white balance, thresholds and note assignment. Logs and updates belong to the board you opened. Download logs before restarting. Keep HTTP Basic access on a trusted local network.
+Both consoles control Auto, Manual, Stop, speed (1–33 RPM), master volume, lamp intensity and polarity, white balance, thresholds and note assignment. Use **− / +** beside each slider to change the target speed by 1 RPM or volume and fill light by 1 percentage point (0–100%). Logs and updates belong to the board you opened. Download logs before restarting. Keep HTTP Basic access on a trusted local network.
 
 <details>
 <summary>🎛 Preview the console without hardware (earlier screenshot)</summary>
@@ -99,9 +99,9 @@ Both consoles have the same **声音预设** panel. Air is the default. Each but
 | R&B | 174.61 | 207.65 | 261.63 | 311.13 | 349.23 | 392.00 | 466.16 |
 | Music Box | 523.25 | 587.33 | 659.25 | 783.99 | 880.00 | 1046.50 | 1174.66 |
 
-A separate sensor task on core 0 sends the latest reading to the control loop. The 44.1 kHz synthesizer on core 1 fades out before each pitch change. A soft limiter keeps the output below full scale. The fill-light PWM runs at 25 kHz. The [automatic rest](STEP/src/rest.h) counts commanded steps, so its one-turn limit follows speed changes. Blank paper cannot start a stopped deck. A link failure, sensor loss, Stop or OTA cancels the remaining travel.
+A separate sensor task on core 0 sends the latest reading to the control loop. The 44.1 kHz synthesizer on core 1 fades out before each pitch change. A soft limiter keeps the output below full scale. The fill-light PWM runs at 25 kHz. The [motor logic](STEP/src/motion.h) follows the same confirmed color state as the audio board in Auto. A link failure, sensor loss in Auto, Stop or OTA disables the drive. After an explicit Stop, select Auto again to enable color-triggered motion.
 
-**Upgrade tip** · Update both boards. An older 24% cutoff migrates to 12%. Existing white balance and volume are preserved. Check volume before selecting Auto on the first start. Start low when comparing sounds.
+**1.2.4 upgrade** · Update both boards. STEP stops on confirmed blanks and audio uses the configured threshold throughout playback. An older 24% cutoff migrates to 12%. Existing white balance and volume are preserved. Check volume before selecting Auto on the first start. Start low when comparing sounds.
 
 ## 🎼 The seven notes
 
@@ -115,7 +115,7 @@ A separate sensor task on core 0 sends the latest reading to the control loop. T
 | 🔵 Blue | 205–260 | La | 440.00 |
 | 🟣 Violet | 260–335 | Si | 493.88 |
 
-[Color classification](shared/model.h) normalizes white-balanced RGB to 0–255. The default start threshold is 12% saturation, dropping to 9% during playback to avoid chatter. The clear channel must be at least the configured floor and below 20300. Rejected samples still show their measured saturation. More saturated colors play louder.
+[Color classification](shared/model.h) normalizes white-balanced RGB to 0–255. Auto uses the same saturation threshold during playback and while stopped. The default minimum is 12%. The clear channel must be at least the configured floor and below 20300. Rejected samples still show their measured saturation. More saturated colors play louder.
 
 ## Assembly
 

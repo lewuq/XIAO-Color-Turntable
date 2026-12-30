@@ -1,7 +1,44 @@
 #include "../shared/model.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
+void testAutoMotion(){
+ Settings cfg;
+ Gate gate;
+ auto sample=[&](int r,int g,int b,int clear=1200){
+  Reading read{};
+  read.raw[0]=r;read.raw[1]=g;read.raw[2]=b;read.clear=clear;
+  classify(read,cfg);
+  gate.feed(read.band);
+  return wantsMotion(true,AUTO,true,gate.active);
+ };
+ auto green=[&]{return sample(233,255,203);};
+ auto white=[&]{return sample(255,253,254);};
+ assert(!white()&&!green()&&green());
+ // A transient blank does not stop the motor. Confirmed blanks stop both.
+ assert(white()&&white()&&!white());
+ for(int i=0;i<100;i++)assert(!white());
+ assert(!green()&&green());
+ // Paper measured with the current lamp had a 9-10% blue cast while moving.
+ for(int n=0;n<3;n++)assert(sample(228,234,255,3476)==(n<2));
+ assert(!sample(230,234,255,3644));
+ assert(!green()&&green());
+ // A 12% sample is valid at the configured minimum; 11% is rejected.
+ for(int n=0;n<3;n++)assert(sample(225,255,225)==(n<2));
+ assert(!sample(224,255,224)&&sample(224,255,224));
+ assert(!wantsMotion(true,STOP,true,gate.active));
+ assert(!wantsMotion(true,AUTO,false,gate.active));
+ assert(!wantsMotion(false,AUTO,true,gate.active));
+ assert(!wantsMotion(false,MANUAL,true,gate.active));
+ assert(wantsMotion(true,MANUAL,true,-1));
+ for(int c:{54,20300}){
+  for(int i=0;i<3;i++)assert(sample(233,255,203,c)==(i<2));
+  assert(!green()&&green());
+ }
+ puts("PASS: threshold stop, persistent blank, color restart, manual and safety stops");
+}
 int main(){
+ testAutoMotion();
  assert(measuredTenths(4.8f,100)==80 && measuredTenths(-19.8f,100)==330 && measuredTenths(0,0)==0); Settings s; assert(valid(s));
  int cases[][3]={{230,15,18},{245,114,9},{240,238,20},{5,202,18},{4,176,170},{7,17,250},{131,6,239},{210,205,217},{0,0,0}};
  for(int i=0;i<9;i++){
@@ -31,9 +68,9 @@ int main(){
   cfg.sat=12;classify(r,cfg);
   assert((r.band>=0)==(i<3));
   if(!i)assert(r.band==3);
-  classify(r,cfg,true);assert((r.band>=0)==(i<3||i==5));
-  r.clear=20480;classify(r,cfg,true);assert(r.band==-1);
+
+  r.clear=20480;classify(r,cfg);assert(r.band==-1);
  }
- puts("PASS: migration, sticker, white stock, release margin");
+ puts("PASS: migration, sticker, white stock, single threshold");
  puts("PASS: seven bands, neutral/dark/saturation, depth, debounce, timeout/wrap, invalid settings");
 }

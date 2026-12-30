@@ -8,7 +8,6 @@
 #include "model.h"
 constexpr char role=IS_AUDIO?'A':'S';
 constexpr uint16_t port=34725;
-enum Command:uint8_t{NONE,STOP,AUTO,MANUAL,VOL,LAMP,SPEED,SAT,FLOOR,WHITE,RESETWHITE,MAP,INVERT,SAVE,OCTAVE,HZ0,HZ1,HZ2,HZ3,HZ4,HZ5,HZ6,STANDARD,LISTEN,STYLE};
 struct Request{uint32_t id; uint8_t op; int val;};
 struct State{
  Settings cfg;
