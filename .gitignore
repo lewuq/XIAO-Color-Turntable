@@ -8,6 +8,7 @@ release/
 *.exe
 *.log
 *.zip
+!/discs/Color-Records-22.zip
 private.h
 本机连接信息.txt
 .env*

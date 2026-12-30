@@ -5,7 +5,7 @@
 <p align="center">
   <a href="README.md">English</a>　/　<b>简体中文</b>
   <br><br>
-  <a href="#start">▶ 首次使用</a>　 · 　<a href="七色唱片_A4.svg">💿 打印唱片</a>　 · 　<a href="hardware/01_打印件">🧩 打印件</a>　 · 　<a href="#console">🎛 控制台</a>
+  <a href="#start">▶ 首次使用</a>　 · 　<a href="#paper-records">💿 22 款卡纸</a>　 · 　<a href="https://github.com/lewuq/XIAO-Color-Turntable/raw/refs/heads/main/discs/Color-Records-22.zip">↓ 下载 ZIP</a>　 · 　<a href="hardware/01_打印件">🧩 打印件</a>　 · 　<a href="#console">🎛 控制台</a>
 </p>
 
 # XIAO 读色唱机
@@ -19,15 +19,21 @@
   <img src="docs/assembly.png" width="49%" alt="转盘、电机和侧臂爆炸图">
 </p>
 
-## 💿 15 张插画唱片
+<a id="paper-records"></a>
 
-**[下载整套 A4 打印版](discs/Color-Records-A4.pdf)**　·　[单张 SVG](discs/svg)　·　[查看唱片与预设搭配](discs/README.md)
+## 💿 22 款可打印唱片卡纸
 
-第一张试试 **01 潮汐月 × 空灵**。从 8 RPM、读头距圆心约 42 mm 开始。把读头往内移动，同一幅画就会沿另一条路径发声。**13 琉璃花窗** 图案密集，可以降到 5–6 RPM。
+**[下载全套 22 款卡纸（ZIP，约 26 MB）](https://github.com/lewuq/XIAO-Color-Turntable/raw/refs/heads/main/discs/Color-Records-22.zip)**　·　[A4 双拼打印版（PDF）](discs/print/全套唱片_22张_A4双拼.pdf)　·　[按名称选取单张 PDF 或 PNG](discs/README.md)
 
-PDF 共 8 页，建议使用哑光白纸彩印，选择 **实际大小 / 100%**，先量 50 mm 标尺，再沿直径 120 mm 的轮廓剪下，挖出直径 7.2 mm 的中心孔。末页附有白平衡区域和七色色卡。
+整套包含 **15 张插画唱片、3 张原创音乐唱片、1 张七色测试卡和 3 张空白卡**。压缩包内有单张 PDF、2400 × 2400 高清 PNG 和 A4 双拼页。预览图编号与文件名一一对应。
 
-[![15 illustrated paper records](discs/gallery.png)](discs/Color-Records-A4.pdf)
+[![22 款卡纸总览，包含插画唱片、原创音乐唱片、七色测试卡和三种空白卡](discs/print/00_全部卡纸预览.png)](discs/print/00_全部卡纸预览.png)
+
+**第一次播放**　试试 **01 潮汐月**，选择「空灵」音色，转速设为 8 RPM，读头距圆心约 42 mm。将读头往内移动，就能听到同一幅画里的另一段旋律。
+
+**自己画唱片**　可以打印[一页两张纯空白卡](discs/print/纯空白卡_A4一页两张.pdf)，也可以选[八等分和十六格环形模板](discs/print/分格空白卡_A4一页两张.pdf)。把相邻几格涂成同一种颜色，就能让音符持续更久。
+
+双拼版共 11 页。用 A4 哑光白纸按 **实际大小 100%** 打印。先量页底的 50 mm 标尺，再沿直径 120 mm 的外圆剪下，挖出直径 7.2 mm 的中心孔。虚线仅供涂色定位。
 
 ### 🎚 两块 XIAO ESP32S3 Plus 如何分工
 

@@ -5,7 +5,7 @@
 <p align="center">
   <b>English</b>　/　<a href="README.zh-CN.md">简体中文</a>
   <br><br>
-  <a href="#first-spin">▶ First spin</a>　 · 　<a href="七色唱片_A4.svg">💿 Printable record</a>　 · 　<a href="hardware/01_打印件">🧩 STL files</a>　 · 　<a href="#controls">🎛 Controls</a>
+  <a href="#first-spin">▶ First spin</a>　 · 　<a href="#paper-records">💿 22 paper records</a>　 · 　<a href="https://github.com/lewuq/XIAO-Color-Turntable/raw/refs/heads/main/discs/Color-Records-22.zip">↓ Download ZIP</a>　 · 　<a href="hardware/01_打印件">🧩 STL files</a>　 · 　<a href="#controls">🎛 Controls</a>
 </p>
 
 # XIAO Color Turntable
@@ -19,15 +19,21 @@ With the default **Air** preset, painting a red flower blue moves its pitch from
   <img src="docs/assembly.png" width="49%" alt="Exploded view of the platter, hub, motor plate and reading arm">
 </p>
 
-## 💿 Fifteen illustrated records
+<a id="paper-records"></a>
 
-**[Print the complete A4 set](discs/Color-Records-A4.pdf)**　·　[Individual SVGs](discs/svg)　·　[See the track list](discs/README.md)
+## 💿 22 printable paper records
 
-Start with **01 Tidal Moon** and the **Air** preset at 8 RPM. Set the sensor about 42 mm from the center. Move it inward to follow a different path through the same artwork. Try 5–6 RPM for the thin petals on **13 Rose Window**.
+**[Download all 22 designs (ZIP, 26 MiB)](https://github.com/lewuq/XIAO-Color-Turntable/raw/refs/heads/main/discs/Color-Records-22.zip)**　·　[Print two per A4 sheet (PDF)](discs/print/全套唱片_22张_A4双拼.pdf)　·　[Pick one design (PDF or PNG)](discs/README.md)
 
-The PDF has 8 sheets. Print in color on matte white stock at **100% / Actual size**. Check the 50 mm ruler. Cut the Ø120 mm outline and Ø7.2 mm hole. The last sheet includes a white reference and seven test swatches.
+Choose from **15 illustrations**, **3 original musical loops**, **1 seven-color test disc** and **3 blank templates**. The ZIP includes individual PDFs, 2400 × 2400 PNGs and ready-to-print A4 sheets. Match the number in the preview to the filename.
 
-[![15 illustrated paper records](discs/gallery.png)](discs/Color-Records-A4.pdf)
+[![All 22 paper records, from Tidal Moon through the seven-color test disc and three drawing templates](discs/print/00_全部卡纸预览.png)](discs/print/00_全部卡纸预览.png)
+
+**First spin** · Try **01 Tidal Moon** with the **Air** preset at 8 RPM. Place the sensor 42 mm from the center. Move it inward to hear another path through the artwork.
+
+**Draw your own** · Print [two blank discs](discs/print/纯空白卡_A4一页两张.pdf) or [the 8-sector and 16-step templates](discs/print/分格空白卡_A4一页两张.pdf). Fill adjacent sections with the same color to hold a note longer.
+
+Print the 11-page set on matte white A4 paper at **100% / Actual size**. Check the 50 mm scale, cut around the 120 mm disc and punch the 7.2 mm center hole. The dashed lines are drawing guides.
 
 ### 🎚 Two boards, one instrument
 
