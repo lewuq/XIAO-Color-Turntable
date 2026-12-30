@@ -42,7 +42,7 @@ def report(name, rows):
     offline = sum(row.get("link") != 1 for row in rows)
     print(name, len(rows), "samples,", offline, "offline")
     healthy = not offline
-    for field in ("drops", "txerr", "err", "ioerr", "blocks", "frame"):
+    for field in ("drops", "txerr", "uartbad", "err", "ioerr", "blocks", "frame"):
         values = [row[field] for row in rows if field in row]
         if len(values) < 2:
             continue

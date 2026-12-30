@@ -1,6 +1,10 @@
 #pragma once
 #include <stdint.h>
 #include <math.h>
+#include "../../shared/model.h"
+#ifdef ARDUINO_ARCH_ESP32
+#include <esp_heap_caps.h>
+#endif
 
 namespace chime {
 constexpr int rate=44100;
@@ -27,10 +31,34 @@ inline float limit(float x){
  return over<=0 ? x : copysignf(knee+room*over/(room+over),x);
 }
 struct Engine {
- float echo[7907]{},air[12011]{},table[2049]{};
+ // Delay lines live outside the DMA buffers. Allocate once, before playback.
+ struct Delays { float echo[7907],air[12011]; };
+ #ifdef ARDUINO_ARCH_ESP32
+ Delays* lines=nullptr;
+ #else
+ Delays local{};
+ Delays* lines=&local;
+ #endif
+ bool external=false;
+ float table[2049]{};
+ float bass=0,body=0,wet=1,tail=1;
+ float gains[3]={},targets[3]={};
+ Effects applied;
+ void configure(const Effects& fx){
+  if(fx!=applied&&fx.valid()){
+   applied=fx;
+   const int db[]={fx.low,fx.mid,fx.high};
+   for(int i=0;i<3;i++)targets[i]=powf(10.f,db[i]/20.f)-1.f;
+  }
+ }
  unsigned u=0,v=0,p=0,inc=0,age=0,current=0,patch=0;
  float gain=0,env=0,master=0,fade=0;
  void begin(){
+  #ifdef ARDUINO_ARCH_ESP32
+  lines=static_cast<Delays*>(heap_caps_calloc(1,sizeof(Delays),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+  external=lines!=nullptr;
+  if(!lines)lines=static_cast<Delays*>(heap_caps_calloc(1,sizeof(Delays),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+  #endif
   for(int i=0;i<=2048;i++)table[i]=sinf(i*6.283185307f/2048);
  }
  float sine(uint32_t phase)const{
@@ -61,13 +89,23 @@ struct Engine {
    const float gate=fade*fade*(3-2*fade);
    float x=((1-t.second-t.third)*sine(p)+t.second*sine(p*2u)
              +t.third*env*sine(p*3u))*(t.sustain+(1-t.sustain)*env)*gate*gain;
-   // Cross-fed reflections. Keep their gain below the direct path.
-   float e=echo[u],a=air[v];
-   echo[u]=x*t.space+.22f*a;
-   air[v]=x*t.space+.20f*e;
-   if(++u==7907)u=0;
-   if(++v==12011)v=0;
-   float sample=limit((x+.72f*e+.50f*a)*master*.77f);
+   // Complementary first-order bands near 250 Hz and 3.2 kHz.
+   // Zero gain gives an exact bypass. Smooth live edits to avoid clicks.
+   bass+=.03499f*(x-bass);
+   body+=.36613f*(x-body);
+   for(int j=0;j<3;j++)gains[j]+=.002f*(targets[j]-gains[j]);
+   x+=bass*gains[0]+(body-bass)*gains[1]+(x-body)*gains[2];
+   float e=0,a=0;
+   if(lines){
+    wet+=.002f*(applied.delay*.01f-wet);
+    tail+=.002f*(applied.reverb*.01f-tail);
+    e=lines->echo[u];a=lines->air[v];
+    lines->echo[u]=x*t.space+.22f*tail*a;
+    lines->air[v]=x*t.space+.20f*tail*e;
+    if(++u==7907)u=0;
+    if(++v==12011)v=0;
+   }
+   float sample=limit((x+.72f*wet*e+.50f*wet*a)*master*.77f);
    int32_t val=int32_t(sample*32767)*65536;
    buf[2*i]=buf[2*i+1]=val;
    if(current)age++;

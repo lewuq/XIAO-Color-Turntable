@@ -11,8 +11,10 @@ static const char PAGE[] PROGMEM=R"RING(<!doctype html><html lang="zh"><meta cha
 .level input{width:100%;margin:0}
 .level button{padding:0;height:40px;font:600 22px/1 system-ui;touch-action:manipulation}
 .level button:disabled{opacity:.4}
+#effects small{display:block;margin:6px 0}#logs p{color:#315447;margin-top:8px}
+#logs pre{overflow-wrap:anywhere}#result{margin-top:8px}#target{max-width:100%}
 </style>
-<header><span><small id="board">RINGWOOD</small><h1>年轮读色唱机</h1></span><button id="stop" onclick="cmd('stop')">立即停止</button></header>
+<header><span><small id="board">RINGWOOD  /  STEP</small><h1>年轮读色唱机</h1></span><button id="stop" onclick="cmd('stop')">立即停止</button></header>
 <article><span><b id="link">连接中</b><p id="rgb">RGB —</p><p id="drive">等待数据</p></span><span id="disc">—</span></article>
 <main><div><h2>转盘</h2><section><button id="auto" onclick="cmd('auto')">有色自动</button><button id="manual" onclick="cmd('manual')">手动转动</button></section><span id="mot"></span><small id="motorInfo"></small></div>
 <div><h2>音量与补光</h2><span id="aud"></span><section><span>播放音区</span><select id="octave" onchange="cmd('octave',+this.value)"><option value="0">基频 ×1</option><option value="1">高八度 ×2</option></select></section><small id="sensorInfo"></small></div></main>
@@ -21,6 +23,10 @@ static const char PAGE[] PROGMEM=R"RING(<!doctype html><html lang="zh"><meta cha
 <div class="tuner"><section><h2>♫ 声音预设</h2><span id="patchName">空灵</span></section>
 <section id="presets"></section><small id="soundInfo"></small>
 <small>切换预设会替换七个基频和音色，并回到原音区。颜色映射和主音量保持不变。</small></div>
+<details id="effects"><summary>三段均衡 · 延迟与混响</summary>
+<small>低、中、高频各可调 ±6 dB。延迟和混响按当前音色的原始效果缩放，100% 保留原声。</small>
+<span id="eq"></span><button id="fxreset" onclick="cmd('fxreset')">恢复原始效果</button>
+<small id="dsp"></small></details>
 <div class="tuner"><section><h2>七音调频 · Hz</h2><button id="standard" onclick="cmd('standard')">恢复标准音阶</button></section>
 <small>输入基频 65–2000 Hz，精确到 0.01 Hz。− / + 每次调整 1 Hz。右侧显示实际播放频率。恢复标准音阶会切回原音。</small>
 <span id="pitches"></span><small id="listenHint">请先停止转盘再试听。</small></div>
@@ -29,18 +35,24 @@ static const char PAGE[] PROGMEM=R"RING(<!doctype html><html lang="zh"><meta cha
 <section><button onclick="cmd('white')">采集白纸</button><button onclick="cmd('reset')">重置白平衡</button></section>
 <span id="cal"></span><input type="checkbox" id="invert" onchange="cmd('invert',+this.checked)"> 补光低电平有效
 <p id="raw"></p><p id="reason"></p></details>
-<details id="logs"><summary>本板日志与同步</summary><p id="sync"></p><pre id="log"></pre><a href="/log" download="ring.log">保存日志</a></details>
-<details><summary>本板 OTA 升级</summary><p id="target"></p><p>先停止转盘。选择对应的 .ota 文件，上传期间保持供电，重启后重新连接。</p>
-<input type="file" accept=".ota" id="file"><button id="go">上传并重启</button><p id="result"></p></details>
+<details id="logs"><summary>双板日志与 UART 状态</summary>
+<p id="sync"></p><p id="counters"></p><p id="memory"></p>
+<pre id="log"></pre><a href="/log" download="ring.log">保存日志</a></details>
+<details><summary>固件升级 · 两块板</summary>
+<p>先点击立即停止。一次只选一块板，上传期间保持两板供电和接线。音频板经 UART 传输，需要几分钟。</p>
+<section><label for="target">目标板</label><select id="target"><option value="firmware">电机板 · STEP.ota</option><option value="audio">音频板 · audio.ota</option></select></section>
+<input type="file" accept=".ota" id="file"><button id="go">上传并重启目标板</button><p id="result" role="status"></p></details>
 <script>
 const $=x=>document.getElementById(x),names=['红','橙','黄','绿','青','蓝','紫'],ns=['哆','来','咪','发','嗦','拉','西'],colors=['e94153','ff8937','ffcc33','40b872','09bec7','4070dc','9858d0'];
-let busy=false,local='',hold=0,stopped=false;
+let busy=false,hold=0,stopped=false,online=false;
 function text(id,v){$(id).textContent=v}
 async function post(path,body){
  const r=await fetch(path,{method:'POST',headers:{'X-Ring':'1'},body});let t=await r.text();if(!r.ok)throw Error(t);return t
 }
 async function cmd(k,v=0){hold=Date.now()+700;try{text('msg',await post('/control',new URLSearchParams({k,v})))}catch(e){text('msg',e.message)}}
 const sliders=[['mot','speed','目标 RPM',1,33],['aud','volume','主音量 %',0,100],['aud','led','补光 %',0,100],['cal','sat','饱和度 %',5,95],['cal','floor','清光下限',1,15000]];
+sliders.push(['eq','low','低频 dB',-6,6],['eq','mid','中频 dB',-6,6],['eq','high','高频 dB',-6,6],
+ ['eq','echo','延迟 %',0,100],['eq','room','混响 %',0,100]);
 const levels=new Map();
 for(const [parent,k,name,min,max] of sliders){
  if(parent==='cal'){
@@ -123,23 +135,31 @@ async function poll(){
  if(busy)return;
  try{
  let s=await (await fetch('/state',{signal:AbortSignal.timeout(2500)})).json();
- local=s.role=='A'?'音频板':'电机板';stopped=s.mode==1&&!s.motor;
- text('board','RINGWOOD / '+local);text('target','当前升级目标为'+local);
- text('link',s.online?(s.busy?'正在维护':s.mode==1?'已停止':s.mode==2?'双板在线 · 自动':'双板在线 · 手动'):'双板离线 · 请检查供电');
- let valid=s.role=='A'||s.online,b=valid?s.band:-1;
+ online=!!s.online;
+ stopped=!s.busy&&!s.motor&&(!online||(!s.pending&&s.mode==1));
+ text('board','RINGWOOD / STEP  ·  Ring-Audio');
+ text('link',s.busy?'正在维护':!online?'UART 离线 · 检查 TX、RX 和共地':s.mode==1?'已停止':s.mode==2?'UART 在线 · 自动':'UART 在线 · 手动');
+ let valid=online,b=valid?s.band:-1;
  text('rgb',valid?'RGB '+s.rgb.join(' / ')+'　C '+s.c:'等待读色');
- text('drive',s.role=='A'&&!s.online?'电机离线':!s.driver?'驱动故障':s.motor?'转动中':s.mode==2&&b<0?'已停转 · 等待颜色':'转盘停止');
+ text('drive',!online?'电机已停 · 等待音频板':!s.driver?'驱动故障':s.motor?'转动中':s.mode==2&&b<0?'已停转 · 等待颜色':'转盘停止');
  text('disc',b<0?'—':names[b]+' '+ns[s.map[b]]);$('disc').style.background=b<0?'#789c98':'#'+colors[b];
- text('motorInfo',(!s.online&&s.role=='A')?'未连接':s.mag?'实测 '+(s.actual/10).toFixed(1)+' RPM':'无有效磁编码器反馈');
+ text('motorInfo',s.mag?'实测 '+(s.actual/10).toFixed(1)+' RPM':'无有效磁编码器反馈');
  text('sensorInfo',valid?((s.audio?'扬声器就绪':'音频故障')+'　'+(s.sensor?s.irq?'中断读色':'轮询读色':'未找到传感器')):'传感器离线');
  text('raw','原始 RGB '+s.raw.join('/')+'　H '+s.h+'°　饱和度 '+s.depth+'%');
  const cutoff=s.sat;
  let reason=!valid||!s.sensor?'无读数':s.c<s.floor?'光线过暗':s.c>=20300?'过曝':s.depth<cutoff?'饱和度不足':b<0?'等待颜色稳定':'有效颜色';
  text('reason',reason+'　启动 ≥ '+s.sat+'%　低于 ' +cutoff+'% 持续超过 4 秒停转');
- text('sync','本板运行 '+Math.floor(s.ms/1000)+' 秒，心跳往返 '+s.rtt+' ms，对端时差估计 '+s.offset+' ms');
+ const kib=n=>Math.round(n/1024)+' KiB';
+ text('sync','STEP 已运行 '+Math.floor(s.ms/1000)+' 秒 · '+(online?'UART 往返 '+s.rtt+' ms · 对端时差估计 '+s.offset+' ms':'UART 未连接'));
+ text('counters','电机板断联 '+s.drops+' 次，坏帧 '+s.bad+(online?' · 音频板断联 '+s.remoteDrops+' 次，坏帧 '+s.remoteBad+' · 读色帧 '+s.frame+' · I²C 错误 '+s.ioErrors+' · 音频写入错误 '+s.pcmErrors:''));
+ text('memory','电机板内部剩余 '+kib(s.stepHeap)+(online?' · 音频板内部剩余 '+kib(s.heap)+'，最低 '+kib(s.minHeap)+'，最大连续块 '+kib(s.largest)+'，PSRAM 剩余 '+kib(s.psram):''));
+ text('dsp',!online?'等待音频板':!s.audio?'音频未就绪':s.external===1?'延迟缓存使用 PSRAM':s.external===2?'延迟缓存使用内部 RAM':'延迟缓存不可用，仅输出干声');
  text('nv',!valid?'等待同步':s.pending?'同步中':s.saved?'配置已保存':'当前配置在内存中');
  for(let [i,k] of ['stop','auto','manual'].entries())$(k).classList.toggle('active',s.mode===i+1);
  const tunable=valid&&s.tunable&&!s.busy;
+ for(const button of document.querySelectorAll("button[onclick^='cmd']:not(#stop)"))button.disabled=!tunable;
+ for(const id of ['auto','manual','fxreset','invert','sat','floor'])$(id).disabled=!tunable;
+ for(let j=0;j<7;j++)$('n'+j).disabled=!tunable;
  styles.forEach((name,i)=>{
   const b=$('patch'+i);b.disabled=!tunable;
   b.classList.toggle('active',tunable&&i===s.style);b.setAttribute('aria-pressed',String(!!tunable&&i===s.style));
@@ -165,14 +185,23 @@ async function poll(){
  $('invert').checked=s.invert;s.map.forEach((v,i)=>{if(document.activeElement!==$('n'+i))$('n'+i).value=v})
  }
  if($('logs').open&&Date.now()-lastLog>2000){lastLog=Date.now();text('log',await (await fetch('/log')).text());$('log').scrollTop=1e6}
- }catch(e){for(const render of levels.values())render(false);text('link','页面失联 · 正在重试');stopped=false}
- finally{setTimeout(poll,500)}
+ }catch(e){
+  for(const render of levels.values())render(false);
+  for(const el of document.querySelectorAll('button:not(#stop):not(#go), main select, #notes select, .pitch input'))el.disabled=true;
+  text('link','页面失联 · 正在重试');online=stopped=false
+ }
+ finally{if(!busy)setTimeout(poll,500)}
 }
 $('go').onclick=async()=>{
+ if(busy)return;
  if(!stopped)return text('result','请先点击立即停止，等待状态更新');
  if(!$('file').files.length)return text('result','请选择文件');
- let f=new FormData();f.append('firmware',$('file').files[0]);busy=true;$('go').disabled=true;
- try{text('result','上传中…');text('result',await post('/ota',f))}catch(e){text('result',e.message)}
- finally{busy=false;$('go').disabled=false;setTimeout(poll,4000)}
+ const target=$('target').value,file=$('file').files[0];
+ if(target==='audio'&&!online)return text('result','请先连接音频板 UART');
+ const header=new Uint8Array(await file.slice(0,4).arrayBuffer());
+ if(String.fromCharCode(...header)!==(target==='audio'?'RW1A':'RW1S'))return text('result','文件和目标板不匹配');
+ let f=new FormData();f.append(target,file);busy=true;$('go').disabled=$('target').disabled=true;
+ try{text('result',target==='audio'?'正在经 UART 写入音频板，请保持页面打开…':'正在写入电机板…');text('result',await post('/ota',f))}catch(e){text('result',e.message)}
+ finally{busy=false;$('go').disabled=$('target').disabled=false;setTimeout(poll,4000)}
 };poll()
 </script></html>)RING";

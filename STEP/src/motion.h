@@ -42,7 +42,7 @@ void hardware(){
  if(st.running&&now-moving>1300){fault=true;event("AS5600 no motion; inspect and reboot");}
  if(fault)st.driver=false;
  auto &m=rx.state;
- const bool allowed=linked&&!forceStop&&!rx.busy&&!updating&&st.driver;
+ const bool allowed=linked&&!emergency&&!forceStop&&!stopLatched&&!rx.busy&&!updating&&st.driver;
  static PlatterGate platter;
  const bool run=platter.update(now,allowed,m.mode,m.sensor,m.band,m.color.band);
  if(!run){

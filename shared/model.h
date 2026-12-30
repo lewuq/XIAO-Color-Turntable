@@ -1,7 +1,32 @@
 #pragma once
 #include <stdint.h>
 #include <math.h>
-enum Command:uint8_t{NONE,STOP,AUTO,MANUAL,VOL,LAMP,SPEED,SAT,FLOOR,WHITE,RESETWHITE,MAP,INVERT,SAVE,OCTAVE,HZ0,HZ1,HZ2,HZ3,HZ4,HZ5,HZ6,STANDARD,LISTEN,STYLE};
+enum Command:uint8_t{NONE,STOP,AUTO,MANUAL,VOL,LAMP,SPEED,SAT,FLOOR,WHITE,RESETWHITE,MAP,INVERT,SAVE,OCTAVE,HZ0,HZ1,HZ2,HZ3,HZ4,HZ5,HZ6,STANDARD,LISTEN,STYLE,EQLOW,EQMID,EQHIGH,ECHOLEVEL,ROOMLEVEL,FXRESET};
+struct Effects {
+ int8_t low=0,mid=0,high=0;
+ uint8_t delay=100,reverb=100;
+ bool valid()const{
+  return low>=-6&&low<=6&&mid>=-6&&mid<=6&&high>=-6&&high<=6&&delay<=100&&reverb<=100;
+ }
+ bool operator!=(const Effects& b)const{
+  return low!=b.low||mid!=b.mid||high!=b.high||delay!=b.delay||reverb!=b.reverb;
+ }
+};
+inline bool validCommand(uint8_t op,int32_t value){
+ switch(op){
+ case STOP:case AUTO:case MANUAL:case WHITE:case RESETWHITE:case SAVE:case STANDARD:case FXRESET:return value==0;
+ case VOL:case LAMP:case ECHOLEVEL:case ROOMLEVEL:return value>=0&&value<=100;
+ case EQLOW:case EQMID:case EQHIGH:return value>=-6&&value<=6;
+ case SPEED:return value>=1&&value<=33;
+ case SAT:return value>=5&&value<=95;
+ case FLOOR:return value>=1&&value<=15000;
+ case MAP:return value>=0&&value<=66&&value%10<7;
+ case INVERT:case OCTAVE:return value==0||value==1;
+ case LISTEN:case STYLE:return value>=0&&value<=6;
+ default:return op>=HZ0&&op<=HZ6&&value>=6500&&value<=200000;
+ }
+}
+
 // Keep the platter moving through gaps independently of the audio gate.
 struct PlatterGate {
  static constexpr uint32_t blankMs=4000;

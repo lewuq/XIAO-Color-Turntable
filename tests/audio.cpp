@@ -26,7 +26,34 @@ Stats run(uint32_t pitch,int depth,int volume,int style=0){
  for(auto x:buf)assert(!x);
  return {sqrt(squares/(blocks*128)),peak};
 }
+void effectsTest(){
+ chime::Engine flat,changed;
+ flat.begin();changed.begin();
+ int32_t a[256],b[256];
+ auto word=chime::command(44000,78,60);
+ Effects boost;boost.mid=6;
+ for(int i=0;i<150;i++){
+  flat.render(word,a);changed.render(word,b);
+  for(int j=0;j<256;j++)assert(a[j]==b[j]);
+ }
+ changed.configure(boost);
+ double base=0,louder=0;
+ for(int i=0;i<80;i++){
+  flat.render(word,a);changed.render(word,b);
+  for(int j=0;j<256;j++){base+=fabs(double(a[j]));louder+=fabs(double(b[j]));}
+ }
+ assert(louder>base*1.2);
+ Effects dry;dry.delay=dry.reverb=0;
+ changed.configure(dry);
+ for(int i=0;i<200;i++)changed.render(word,b);
+ assert(changed.wet<.001f&&changed.tail<.001f);
+ changed.lines=nullptr;
+ for(int i=0;i<180;i++)changed.render(0,b);
+ for(auto v:b)assert(v==0);
+ puts("PASS: flat EQ, mid gain, delay/reverb, no-memory dry fallback");
+}
 int main(){
+ effectsTest();
  Tuning t;
  assert(t.style==0&&t.pitch(0,false)==29366&&!t.custom()&&!t.select(7));
  assert(t.valid()&&!t.set(7,44000)&&!t.set(0,6499)&&!t.set(1,200001));

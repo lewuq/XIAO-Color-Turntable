@@ -30,6 +30,6 @@ void stepMonitor(){
  if(active&&millis()-start>=20000)active=false;
  if(active&&millis()-last>=400){
   last=millis();
-  Serial.printf("%lu wifi=%d link=%d rtt=%lu mode=%u band=%d driver=%d running=%d target=%d magnet=%d field=%d angleRaw=%d rpm10=%d ack=%lu drops=%lu txerr=%lu rssi=%d ch=%d\n",last,WiFi.status(),linked,rtt,rx.state.mode,rx.state.band,st.driver,st.running,rx.state.cfg.rpm,st.magnet,int(drv::field),int(drv::rawCode),st.measured,rx.state.ack,linkDrops,sendErrors,int(WiFi.RSSI()),int(WiFi.channel()));
+  Serial.printf("%lu ap_clients=%d link=%d rtt=%lu mode=%u band=%d driver=%d running=%d target=%d magnet=%d field=%d angleRaw=%d rpm10=%d ack=%lu drops=%lu txerr=%lu uartbad=%lu ch=%d\n",last,WiFi.softAPgetStationNum(),linked,rtt,rx.state.mode,rx.state.band,st.driver,st.running,rx.state.cfg.rpm,st.magnet,int(drv::field),int(drv::rawCode),st.measured,rx.state.ack,linkDrops,sendErrors,decoder.errors+authErrors,int(WiFi.channel()));
  }
 }

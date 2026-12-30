@@ -11,11 +11,13 @@ struct Profile{Settings config;uint8_t inverted;};
 void loadProfile(){
  if(!prefs.begin("ringmusic",false)){event("NVS unavailable");return;}
  // Hold on a one-time firmware migration even when a color is under the arm.
- if(prefs.getUInt("revision",0)!=124){
+ if(prefs.getUInt("revision",0)!=130){
   if(prefs.getBytesLength("profile"))st.mode=STOP;
-  prefs.putUInt("revision",124);
+  prefs.putUInt("revision",130);
  }
  if(prefs.getBool("otaHold",false)){st.mode=STOP;prefs.remove("otaHold");}
+ Effects fx;
+ if(prefs.getBytesLength("effects")==sizeof fx&&prefs.getBytes("effects",&fx,sizeof fx)==sizeof fx&&fx.valid())effects=fx;
  Tuning saved;
  if(prefs.getBytesLength("frequency")==sizeof saved&&
     prefs.getBytes("frequency",&saved,sizeof saved)==sizeof saved&&saved.valid())tuning=saved;
@@ -41,38 +43,45 @@ void loadProfile(){
 void storeProfile(){
  Profile data{cfg,uint8_t(st.reverseLED)};
  st.saved=prefs.putBytes("profile",&data,sizeof data)==sizeof data&&
-          prefs.putBytes("frequency",&tuning,sizeof tuning)==sizeof tuning;
+          prefs.putBytes("frequency",&tuning,sizeof tuning)==sizeof tuning&&
+          prefs.putBytes("effects",&effects,sizeof effects)==sizeof effects;
  dirty=!st.saved;changed=millis();event(dirty?"NVS write failed":"Profile saved");
 }
 Es8388 codec;
-i2s_chan_handle_t bus;
+i2s_chan_handle_t i2sOut;
 std::atomic<unsigned> pcmBlocks{0},pcmErrors{0},peak{0};
-struct Voice{uint32_t word,style;};
+struct Voice{uint32_t word,style;Effects fx;};
+chime::Engine engine;
 QueueHandle_t tones=nullptr;
 void synth(void*){
- static chime::Engine engine;
- engine.begin();
  int32_t buf[256];Voice voice{};
  for(;;){
-  xQueueReceive(tones,&voice,0);
+  if(xQueueReceive(tones,&voice,0)==pdPASS)engine.configure(voice.fx);
   engine.render(voice.word,buf,voice.style);
   size_t sent=0;
-  if(i2s_channel_write(bus,buf,sizeof buf,&sent,80)!=ESP_OK||sent!=sizeof buf){++pcmErrors;delay(5);}
+  if(i2s_channel_write(i2sOut,buf,sizeof buf,&sent,80)!=ESP_OK||sent!=sizeof buf){++pcmErrors;delay(5);}
   else {++pcmBlocks;unsigned hi=0;for(int i=0;i<256;i+=2)hi=max(hi,unsigned(abs(buf[i]/65536)));if(hi>peak.load())peak=hi;}
  }
 }
 bool speakerInit(){
  pinMode(D15,OUTPUT);digitalWrite(D15,LOW);
- if(!codec.prepare())return false;
+ // Let a slow codec rail settle before the I2C bus is handed to the reader.
+ for(int attempt=0;!codec.prepare();++attempt){
+  if(attempt>=2)return false;
+  delay(80);
+ }
  i2s_chan_config_t cc=I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO,I2S_ROLE_MASTER);
  cc.dma_frame_num=128;cc.dma_desc_num=10;cc.auto_clear_after_cb=true;
- if(i2s_new_channel(&cc,&bus,nullptr)!=ESP_OK)return false;
+ if(i2s_new_channel(&cc,&i2sOut,nullptr)!=ESP_OK)return false;
  i2s_std_config_t out={
  .clk_cfg=I2S_STD_CLK_DEFAULT_CONFIG(chime::rate),
  .slot_cfg=I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT,I2S_SLOT_MODE_STEREO),
  .gpio_cfg={.mclk=(gpio_num_t)D2,.bclk=(gpio_num_t)D1,.ws=(gpio_num_t)D3,.dout=(gpio_num_t)D6,.din=I2S_GPIO_UNUSED}};
- if(i2s_channel_init_std_mode(bus,&out)||i2s_channel_enable(bus)||!codec.start(OutputRoute::Speaker)||!codec.setMuted(false))return false;
+ if(i2s_channel_init_std_mode(i2sOut,&out)||i2s_channel_enable(i2sOut)||!codec.start(OutputRoute::Speaker)||!codec.setMuted(false))return false;
  codec.reportPlaybackRegisters(OutputRoute::Speaker);
+ engine.begin();
+ tx.health.external=engine.external?1:engine.lines?2:0;
+ event(engine.external?"DSP delay lines in PSRAM":engine.lines?"DSP internal RAM fallback":"DSP dry mode: no delay memory");
  tones=xQueueCreate(1,sizeof(Voice));
  if(!tones||xTaskCreatePinnedToCore(synth,"chimes",4096,nullptr,4,nullptr,1)!=pdPASS)return false;
  digitalWrite(D15,HIGH);return true;
@@ -102,7 +111,7 @@ bool probe(){
  return regWrite(0x81,236)&&regWrite(0x8f,1)&&regWrite(0x8c,0)&&regWrite(0xe6)&&regWrite(0x80,0x13);
 }
 // After codec setup only this task uses Wire. The main loop owns calibration,
-// the gate, st and all networking. Never wait for a sample or build a backlog.
+// the gate, st and the UART protocol. Never wait for a sample or build a backlog.
 struct ColorFrame {
  uint32_t at,seq,errors;
  uint16_t channel[4];
@@ -170,7 +179,14 @@ int previewNote=-1;
 uint32_t previewAt=0;
 bool usbLimit=false;
 void apply(Request r){
+ if(!validCommand(r.op,r.val))return;
  switch(r.op){
+ case EQLOW:effects.low=r.val;break;
+ case EQMID:effects.mid=r.val;break;
+ case EQHIGH:effects.high=r.val;break;
+ case ECHOLEVEL:effects.delay=r.val;break;
+ case ROOMLEVEL:effects.reverb=r.val;break;
+ case FXRESET:effects={};break;
  case LISTEN:
   if(st.mode==STOP&&r.val>=0&&r.val<7&&st.speaker&&!updating&&(!linked||(!rx.busy&&!rx.state.running))){
    previewNote=r.val;previewAt=millis();
@@ -257,14 +273,15 @@ void hardware(){
  if(previewNote>=0){playing=previewNote;depth=75;volume=min(volume,30u);}
  if(test){playing=elapsed/600;depth=75;volume=20;}
  uint32_t pitch=playing<0?0:tuning.pitch(playing,cfg.octave);
- const Voice voice{pitch?chime::command(pitch,depth,volume):0,tuning.style};
+ const Voice voice{pitch?chime::command(pitch,depth,volume):0,tuning.style,effects};
  static Voice previous{};
- if(tones&&(voice.word!=previous.word||voice.style!=previous.style)){
+ if(tones&&(voice.word!=previous.word||voice.style!=previous.style||voice.fx!=previous.fx)){
   xQueueOverwrite(tones,&voice);previous=voice;
  }
  if(until&&int32_t(until-millis())>0&&millis()-logAt>=400){
   logAt=millis();auto &r=st.color;
-  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,cfg.sat,volume,pitch,tuning.style,linkDrops,sendErrors);
+  Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu uartbad=%lu free=%lu minfree=%lu psram=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,cfg.sat,volume,pitch,tuning.style,linkDrops,sendErrors,decoder.errors+authErrors,tx.health.free,tx.health.low,tx.health.psram);
  }
+ tx.health.frame=frameSeq;tx.health.ioErrors=ioErrors;tx.health.pcmErrors=pcmErrors.load();
  quiet=playing<0;
 }
