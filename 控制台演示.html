@@ -16,7 +16,7 @@
 <main><div><h2>转盘</h2><section><button id="auto" onclick="cmd('auto')">有色自动</button><button id="manual" onclick="cmd('manual')">手动转动</button></section><span id="mot"></span><small id="motorInfo"></small></div>
 <div><h2>音量与补光</h2><span id="aud"></span><section><span>播放音区</span><select id="octave" onchange="cmd('octave',+this.value)"><option value="0">基频 ×1</option><option value="1">高八度 ×2</option></select></section><small id="sensorInfo"></small></div></main>
 <section><small id="nv">—</small><button onclick="cmd('save')">保存到音频板</button></section><p id="msg" role="status"></p>
-<div><h2>七色音阶</h2><div id="notes"></div><small>自动模式连续 3 帧无色时静音停转，连续 2 帧识别到同一颜色时重新启动。按「立即停止」后需手动恢复自动模式。</small></div>
+<div><h2>七色音阶</h2><div id="notes"></div><small>自动模式遇到留白时，上一音延续 1.5 秒后淡出，连续无色超过 4 秒才停转。途中读到任一有效颜色就重新计时。停转后连续 2 帧同色自动启动。按「立即停止」后需手动恢复自动模式。</small></div>
 <div class="tuner"><section><h2>♫ 声音预设</h2><span id="patchName">空灵</span></section>
 <section id="presets"></section><small id="soundInfo"></small>
 <small>切换预设会替换七个基频和音色，并回到原音区。颜色映射和主音量保持不变。</small></div>
@@ -142,7 +142,7 @@ async function poll(){
  text('raw','原始 RGB '+s.raw.join('/')+'　H '+s.h+'°　饱和度 '+s.depth+'%');
  const cutoff=s.sat;
  let reason=!valid||!s.sensor?'无读数':s.c<s.floor?'光线过暗':s.c>=20300?'过曝':s.depth<cutoff?'饱和度不足':b<0?'等待颜色稳定':'有效颜色';
- text('reason',reason+'　启动 ≥ '+s.sat+'%　低于 ' +cutoff+'% 停转');
+ text('reason',reason+'　启动 ≥ '+s.sat+'%　低于 ' +cutoff+'% 持续超过 4 秒停转');
  text('sync','本板运行 '+Math.floor(s.ms/1000)+' 秒，心跳往返 '+s.rtt+' ms，对端时差估计 '+s.offset+' ms');
  text('nv',!valid?'等待同步':s.pending?'同步中':s.saved?'配置已保存':'当前配置在内存中');
  for(let [i,k] of ['stop','auto','manual'].entries())$(k).classList.toggle('active',s.mode===i+1);

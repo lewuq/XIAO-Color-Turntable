@@ -222,10 +222,13 @@ void hardware(){
  else {gate={};st.band=-1;st.sensor=false;st.irq=false;}
  // Avoid a flash write in the middle of a note attack.
  if(dirty&&millis()-changed>1800&&!updating&&previewNote<0)storeProfile();
- bool play=linked&&!rx.busy&&!updating&&st.mode!=STOP&&st.sensor&&st.band>=0&&rx.state.running;
+ static NoteHold sustain;
+ const bool enabled=linked&&!rx.busy&&!updating&&st.mode!=STOP&&st.sensor&&rx.state.running;
+ const int confirmed=st.band>=0 && st.band==st.color.band ? cfg.notes[st.band] : -1;
+ sustain.update(millis(),enabled,confirmed,st.color.band,st.color.depth);
  unsigned volume=usbLimit?min(30,int(cfg.volume)):cfg.volume;
- int playing=play?cfg.notes[st.band]:-1;
- unsigned depth=st.color.depth;
+ int playing=sustain.note;
+ unsigned depth=sustain.depth;
  // USB-only diagnostic. No saved settings or motor commands are changed.
  static uint32_t until=0,start=0,logAt=0;
  static bool test=false;
@@ -263,5 +266,5 @@ void hardware(){
   logAt=millis();auto &r=st.color;
   Serial.printf("%lu TCS=%d irq=%d C=%u raw=%u,%u,%u RGB=%u,%u,%u H=%d S=%d band=%d LED=%u link=%d note=%d blocks=%u err=%u peak=%u frame=%lu age=%lu ioerr=%lu mode=%u vol=%u oct=%u minSat=%u effective=%u hz100=%lu style=%lu drops=%lu txerr=%lu\n",logAt,st.sensor,st.irq,r.clear,r.raw[0],r.raw[1],r.raw[2],r.rgb[0],r.rgb[1],r.rgb[2],r.hue,r.depth,st.band,cfg.lamp,linked,playing,pcmBlocks.load(),pcmErrors.load(),peak.exchange(0),frameSeq,logAt-frameAt,ioErrors,st.mode,cfg.volume,cfg.octave,cfg.sat,volume,pitch,tuning.style,linkDrops,sendErrors);
  }
- quiet=!play&&!test&&previewNote<0;
+ quiet=playing<0;
 }

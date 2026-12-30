@@ -12,7 +12,7 @@
 
 **Draw a melody on paper.** A sensor on the arm reads each color as it passes. Hue picks the note, saturation shapes the volume, and the width of the stripe sets how long the color stays under the sensor. At the default 8 RPM, one revolution takes 7.5 seconds.
 
-With the default **Air** preset, painting a red flower blue moves its pitch from 293.66 to 587.33 Hz. In Auto, a white gap stops the platter. Use Manual to keep turning through gaps in the drawing.
+With the default **Air** preset, painting a red flower blue moves its pitch from 293.66 to 587.33 Hz. Auto keeps turning through short gaps and stops only after more than four continuous seconds without a valid color.
 
 <p align="center">
   <img src="docs/turntable.png" width="49%" alt="Assembled tree-stump turntable render">
@@ -37,7 +37,7 @@ The PDF has 8 sheets. Print in color on matte white stock at **100% / Actual siz
 | [STEP](STEP) · XIAO ESP32S3 Plus | Drives the motor, reports speed and checks AS5600 feedback when a valid magnet is present. Falls back to commanded step rate without feedback. |
 | [Shared firmware](shared) | Links the boards over 2.4 GHz Wi-Fi, serves the web console and handles authenticated OTA updates. Both builds need this directory. |
 
-The audio board requests motion after two matching color samples and waits for a running report before sounding a note. In Auto, three consecutive rejected readings silence the note and stop the step pulses. The reader stays active. Two matching color samples restart the platter, even after a long pause. If the disc stops on a blank, bring a colored area under the sensor or move the arm. The two boards exchange authenticated UDP packets on port 34725 every 40 ms (audio) and 43 ms (STEP). A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
+The audio board requests motion after two matching color samples and waits for a running report before sounding a note. In Auto, the last note keeps its pitch and intensity for 1.5 seconds across a gap, then fades. A newly confirmed color takes over immediately. STEP keeps spinning until the rejected readings last longer than 4 seconds. Any valid color resets the timer, even during a color change. Low saturation, darkness and overexposure all count as gaps. Sensor loss and safety stops bypass the timer. The reader stays active. Two matching color samples restart the platter, even after a long pause. If the disc stops on a blank, bring a colored area under the sensor or move the arm. The two boards exchange authenticated UDP packets on port 34725 every 40 ms (audio) and 43 ms (STEP). A link timeout of about 550 ms stops output. Disconnecting the phone alone does **not** stop the motor.
 
 ## First spin
 
@@ -101,7 +101,7 @@ Both consoles have the same **声音预设** panel. Air is the default. Each but
 
 A separate sensor task on core 0 sends the latest reading to the control loop. The 44.1 kHz synthesizer on core 1 fades out before each pitch change. A soft limiter keeps the output below full scale. The fill-light PWM runs at 25 kHz. The [motor logic](STEP/src/motion.h) follows the same confirmed color state as the audio board in Auto. A link failure, sensor loss in Auto, Stop or OTA disables the drive. After an explicit Stop, select Auto again to enable color-triggered motion.
 
-**1.2.4 upgrade** · Update both boards. STEP stops on confirmed blanks and audio uses the configured threshold throughout playback. An older 24% cutoff migrates to 12%. Existing white balance and volume are preserved. Check volume before selecting Auto on the first start. Start low when comparing sounds.
+**1.2.7 upgrade** · Update both boards. STEP now tolerates 4 seconds of blank paper. Both consoles explain the delay. An older 24% cutoff migrates to 12%. Existing white balance and volume are preserved. Check volume before selecting Auto on the first start. Start low when comparing sounds.
 
 ## 🎼 The seven notes
 
@@ -159,4 +159,6 @@ The renders illustrate the intended assembly. Verify clearances, optical distanc
 
 Install pyserial, close other serial monitors and run `python tests/serial_health.py --audio COM19 --step COM10 --seconds 30`. It sends STATUS only. It reports round-trip times and changes in link drop, sensor frame and I²S write error counters. Compare a stopped preview with normal playback to help isolate a noisy transition, a lost connection or interference while the motor runs.
 
-Both boards use 2.4 GHz channel 1 at 20 MHz by default. The 550 ms timeout still applies. Upgrade both targets for the complete counters.
+Both boards use 2.4 GHz channel 6 at 20 MHz by default. The 550 ms timeout still applies. Upgrade both targets for the complete counters.
+
+In the STEP log, `Motor off: blank >4s` means the reader saw no valid color for over four seconds. `Motor off: link timeout` indicates a communication interruption, even if the last reported color was valid. Check the `drops` counter on both ports.

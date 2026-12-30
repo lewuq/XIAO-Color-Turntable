@@ -43,9 +43,15 @@ void hardware(){
  if(fault)st.driver=false;
  auto &m=rx.state;
  const bool allowed=linked&&!forceStop&&!rx.busy&&!updating&&st.driver;
- const bool run=wantsMotion(allowed,m.mode,m.sensor,m.band);
+ static PlatterGate platter;
+ const bool run=platter.update(now,allowed,m.mode,m.sensor,m.band,m.color.band);
  if(!run){
-  if(st.running){motorOff();event("Motor off");}
+  if(st.running){
+   motorOff();
+   event(!linked?"Motor off: link timeout":!allowed?"Motor off: inhibit or fault":
+         m.mode!=AUTO?"Motor off: stop command":!m.sensor?"Motor off: sensor lost":
+         platter.blank?"Motor off: blank >4s":"Motor off: awaiting color");
+  }
   hz=0;moving=now;quiet=true;return;
  }
  quiet=false;

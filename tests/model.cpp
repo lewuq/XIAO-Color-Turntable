@@ -5,39 +5,73 @@
 void testAutoMotion(){
  Settings cfg;
  Gate gate;
+ PlatterGate motor;
+ uint32_t now=0;
  auto sample=[&](int r,int g,int b,int clear=1200){
   Reading read{};
   read.raw[0]=r;read.raw[1]=g;read.raw[2]=b;read.clear=clear;
   classify(read,cfg);
   gate.feed(read.band);
-  return wantsMotion(true,AUTO,true,gate.active);
+  now+=50;
+  return motor.update(now,true,AUTO,true,gate.active,read.band);
  };
  auto green=[&]{return sample(233,255,203);};
- auto white=[&]{return sample(255,253,254);};
+ auto white=[&]{return sample(228,234,255,3476);};
  assert(!white()&&!green()&&green());
- // A transient blank does not stop the motor. Confirmed blanks stop both.
- assert(white()&&white()&&!white());
- for(int i=0;i<100;i++)assert(!white());
+ assert(white()&&white()&&white()&&gate.active==-1);
+ now+=3850; assert(white()); // exactly 4000 ms from the first white
+ assert(!white()&&!white());
  assert(!green()&&green());
- // Paper measured with the current lamp had a 9-10% blue cast while moving.
- for(int n=0;n<3;n++)assert(sample(228,234,255,3476)==(n<2));
- assert(!sample(230,234,255,3644));
- assert(!green()&&green());
- // A 12% sample is valid at the configured minimum; 11% is rejected.
- for(int n=0;n<3;n++)assert(sample(225,255,225)==(n<2));
- assert(!sample(224,255,224)&&sample(224,255,224));
- assert(!wantsMotion(true,STOP,true,gate.active));
- assert(!wantsMotion(true,AUTO,false,gate.active));
- assert(!wantsMotion(false,AUTO,true,gate.active));
- assert(!wantsMotion(false,MANUAL,true,gate.active));
- assert(wantsMotion(true,MANUAL,true,-1));
- for(int c:{54,20300}){
-  for(int i=0;i<3;i++)assert(sample(233,255,203,c)==(i<2));
-  assert(!green()&&green());
+ for(int i=0;i<7;i++){
+  assert(motor.update(now,true,AUTO,true,-1,-1));
+  now+=3999;
+  assert(motor.update(now,true,AUTO,true,-1,i));
+  now+=50;
  }
- puts("PASS: threshold stop, persistent blank, color restart, manual and safety stops");
+ assert(motor.update(now,true,AUTO,true,-1,-1));
+ assert(motor.update(now+4000,true,AUTO,true,-1,-1));
+ assert(!motor.update(now+4001,true,AUTO,true,-1,-1));
+ assert(!motor.update(now+4002,true,AUTO,true,-1,1));
+ assert(motor.update(now+4052,true,AUTO,true,1,1));
+ assert(motor.update(UINT32_MAX-999,true,AUTO,true,-1,-1));
+ assert(motor.update(3000,true,AUTO,true,-1,-1));
+ assert(!motor.update(3001,true,AUTO,true,-1,-1));
+ for(int k=0;k<3;k++){
+  assert(motor.update(0,true,AUTO,true,1,1));
+  assert(motor.update(10,true,AUTO,true,-1,-1));
+  assert(!motor.update(20,k!=0,k==1?STOP:AUTO,k!=2,-1,-1));
+  assert(!motor.update(30,true,AUTO,true,-1,-1));
+ }
+ assert(motor.update(40,true,MANUAL,true,-1,-1));
+ assert(!motor.update(50,true,AUTO,true,-1,-1));
+ assert(!motor.update(60,false,MANUAL,true,-1,-1));
+ gate={};
+ assert(!sample(225,255,225));
+ assert(!sample(224,255,224)&&sample(224,255,224));
+ puts("PASS: 4s gap, seven colors, restart, timer wrap, manual and safety stops");
+}
+void testNoteHold(){
+ NoteHold n;
+ n.update(0,true,-1,-1,0);assert(n.note==-1);
+ n.update(50,true,0,2,49);assert(n.note==0&&n.depth==49);
+ n.update(100,true,-1,-1,8);
+ n.update(1600,true,-1,-1,0);assert(n.note==0&&n.depth==49);
+ n.update(1601,true,-1,-1,0);assert(n.note==-1);
+ n.update(1700,true,2,4,30);
+ n.update(1800,true,-1,-1,2);
+ n.update(3000,true,5,3,64);
+ n.update(3100,true,-1,-1,1);
+ n.update(4600,true,-1,-1,1);assert(n.note==5&&n.depth==64);
+ n.update(4600,false,-1,-1,0);
+ n.update(4601,true,-1,-1,0);assert(n.note==-1);
+ n.update(UINT32_MAX-600,true,4,1,80);
+ n.update(UINT32_MAX-499,true,-1,-1,0);
+ n.update(1000,true,-1,-1,0);assert(n.note==4);
+ n.update(1001,true,-1,-1,0);assert(n.note==-1);
+ puts("PASS: 1.5s sustain, intensity, note change, STOP, wrap");
 }
 int main(){
+ testNoteHold();
  testAutoMotion();
  assert(measuredTenths(4.8f,100)==80 && measuredTenths(-19.8f,100)==330 && measuredTenths(0,0)==0); Settings s; assert(valid(s));
  int cases[][3]={{230,15,18},{245,114,9},{240,238,20},{5,202,18},{4,176,170},{7,17,250},{131,6,239},{210,205,217},{0,0,0}};

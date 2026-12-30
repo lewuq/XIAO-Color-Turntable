@@ -10,12 +10,12 @@
 void setup(){
  Serial.begin(115200);
  guard=xSemaphoreCreateMutex();queueCmd=xQueueCreate(12,sizeof(Request));
- event(IS_AUDIO?"Ringwood-A 1.2.4":"Ringwood-S 1.2.4");
+ event(IS_AUDIO?"Ringwood-A 1.2.7":"Ringwood-S 1.2.7");
  hwInit();
  WiFi.persistent(false);WiFi.mode(IS_AUDIO?WIFI_AP:WIFI_AP_STA);WiFi.setSleep(false);
  // Keep both APs on the same narrow channel. The station can still find
  // older audio firmware on another channel during a rolling upgrade.
- constexpr int radioChannel=1;
+ constexpr int radioChannel=6;
  if(esp_wifi_set_bandwidth(WIFI_IF_AP,WIFI_BW_HT20)!=ESP_OK)event("AP bandwidth unchanged");
  IPAddress ip(192,168,IS_AUDIO?41:42,1);
  WiFi.softAPConfig(ip,ip,IPAddress(255,255,255,0));

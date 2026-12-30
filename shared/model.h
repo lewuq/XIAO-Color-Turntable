@@ -2,11 +2,43 @@
 #include <stdint.h>
 #include <math.h>
 enum Command:uint8_t{NONE,STOP,AUTO,MANUAL,VOL,LAMP,SPEED,SAT,FLOOR,WHITE,RESETWHITE,MAP,INVERT,SAVE,OCTAVE,HZ0,HZ1,HZ2,HZ3,HZ4,HZ5,HZ6,STANDARD,LISTEN,STYLE};
-// In Auto the confirmed band drives both the speaker and the platter.
-// Do not latch STOP on a blank: the reader must be able to start it again.
-inline bool wantsMotion(bool allowed,uint8_t mode,bool sensor,int band){
- return allowed && (mode==MANUAL || (mode==AUTO && sensor && band>=0 && band<7));
-}
+// Keep the platter moving through gaps independently of the audio gate.
+struct PlatterGate {
+ static constexpr uint32_t blankMs=4000;
+ uint32_t since=0;
+ bool blank=false,armed=false;
+ bool update(uint32_t now,bool allowed,uint8_t mode,bool sensor,int confirmed,int sample){
+  if(!allowed || mode!=AUTO || !sensor){
+   blank=armed=false;
+   return allowed && mode==MANUAL;
+  }
+  if(sample>=0 && sample<7){
+   blank=false;
+   if(confirmed==sample)armed=true;
+  }else if(armed){
+   if(!blank){since=now;blank=true;}
+   if(uint32_t(now-since)>blankMs)armed=false;
+  }
+  return armed;
+ }
+};
+// Preserve the last audible note and its intensity, not the raw white sample.
+struct NoteHold {
+ static constexpr uint32_t holdMs=1500;
+ uint32_t since=0;
+ bool holding=false;
+ int note=-1;
+ unsigned depth=0;
+ void update(uint32_t now,bool enabled,int confirmedNote,int sample,unsigned level){
+  if(!enabled){note=-1;depth=0;holding=false;return;}
+  if(sample>=0 && confirmedNote>=0){
+   note=confirmedNote;depth=level;holding=false;
+  }else if(note>=0){
+   if(!holding){since=now;holding=true;}
+   if(uint32_t(now-since)>holdMs){note=-1;depth=0;holding=false;}
+  }
+ }
+};
 // Store pitches as hundredths of a Hz. Indices follow Do..Si, not RGB bands.
 // Air, Pop, Classical, Hip-hop, Western, R&B and Music box.
 constexpr uint32_t scales[7][7]={
